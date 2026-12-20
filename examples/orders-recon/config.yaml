@@ -1,0 +1,33 @@
+version: 1
+
+left:
+  name: "订单汇总表（一单一行）"
+  file: left.csv
+  value_columns: [order_amount]
+
+right:
+  name: "订单行项目明细（一单多行）"
+  file: right.csv
+  value_columns: [line_amount]
+
+key:
+  columns: [order_id]
+  mode: exact
+  normalize: []
+
+comparison:
+  abs_tolerance: 0.01
+  rel_tolerance: 0.0
+  null_equal: false
+  decimal_places: 2
+
+explain:
+  rules:
+    - time_window
+    - filter_membership
+    - currency
+    - dedup_key
+    - grain
+    - rounding
+    - late_arrival
+  top_k: 10

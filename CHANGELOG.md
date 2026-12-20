@@ -35,5 +35,12 @@
   `--null-equal|--no-null-equal` / `--trim` / `--ignore-case` / `--normalize-width` / `--key-mode` /
   `--format text|md|json` / `--out DIR` / `--no-explain`；`explain` 读取 `diff-result.json` 并可用
   `--config` 覆盖归因参数；`init` 生成带注释模板并支持 `--force` 覆盖。
+- D10 示例与端到端验收：新增 2 组完全合成示例 `examples/gmv-recon`（`filter_membership` +
+  `currency` 混合归因：缺失 4 行、变更 2 行，净差额 `-4830.00`）与 `examples/orders-recon`
+  （左右值列名不同 + 一对多 `grain` 归因：缺失 2 行、新增 6 行，净差额 `0.00`、绝对差额 `3200.00`），
+  各含左右 CSV、`config.yaml`、`README.md`；新增 `tests/test_e2e.py`（14 项非慢速 + 1 项 20 万行
+  大文件慢测），覆盖一致 / 值不同 / 行数不同 / 主键重复 / 粒度 / 列名不同 / GBK 编码 / 空表 /
+  四格式报告 / 退出码 0·1·2 / `explain` 重归因 / `init` 模板与两组示例，并通过 CLI 跑通 20 组基准；
+  中英文 README 完稿（快速开始、示例章节、路线图 D10 完成）。
 
 [Unreleased]: https://github.com/emmy470/recon-diff/commits/main

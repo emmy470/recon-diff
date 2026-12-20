@@ -15,8 +15,8 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
-> **开发状态：v0.1.0 开发中。** 核心库与命令行已可用：配置校验与 CSV / TSV / XLSX 读取、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、归因引擎与全部 7 条规则、四格式报告层（终端摘要、Markdown、单文件 HTML、Excel 差异工作簿与 `diff-result.json`）、`compare` / `explain` / `init` 子命令与退出码 `0` / `1` / `2`，以及 20 组可复算的合成对账基准（逐项见[路线图](#路线图)）。
-> 下文「快速开始」命令在源码安装（`pip install -e ".[dev]"`）后可直接运行；独立示例与 README 定稿在 D10 收尾。
+> **开发状态：v0.1.0 核心功能已实现，待 GitHub Action 与正式发布。** 核心库与命令行已可用：配置校验与 CSV / TSV / XLSX 读取、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、归因引擎与全部 7 条规则、四格式报告层（终端摘要、Markdown、单文件 HTML、Excel 差异工作簿与 `diff-result.json`）、`compare` / `explain` / `init` 子命令与退出码 `0` / `1` / `2`、2 组独立对账示例与 20 组可复算的合成基准（逐项见[路线图](#路线图)）。
+> 下文「快速开始」命令在源码安装（`pip install -e ".[dev]"`）后可直接运行；D11 GitHub Action 与 D12 PyPI / Release 发布将在单独确认后执行。
 
 > 两张报表差 16 万，多数时候不是系统坏了，而是口径不同。
 > `recon-diff` 读两份 CSV / Excel，按主键对齐差异行，自动比对时间窗口、过滤条件、去重键、币种、舍入这些候选归因，30 秒给出一份「差异在哪 16 万、因为什么」的报告。
@@ -60,16 +60,16 @@ recon-diff init --output recon-diff.yaml
 
 # 2) 对账两份报表：终端摘要 + 四件套报告
 recon-diff compare `
-  --left   examples/benchmarks/case-01-refund-filter/left.csv `
-  --right  examples/benchmarks/case-01-refund-filter/right.csv `
-  --config examples/benchmarks/case-01-refund-filter/config.yaml `
-  --out out/case-01
+  --left   examples/gmv-recon/left.csv `
+  --right  examples/gmv-recon/right.csv `
+  --config examples/gmv-recon/config.yaml `
+  --out out/gmv-recon
 
-# 3) 对已有 diff-result.json 换配置重新归因
-recon-diff explain --diff-result out/case-01/diff-result.json --config recon-diff.yaml
+# 3) 对已有 diff-result.json 重新归因（可加 --config 覆盖归因参数）
+recon-diff explain --diff-result out/gmv-recon/diff-result.json --format md
 ```
 
-`case-01` 的预期结果：左表有 37 行 `REFUNDED` 订单在右表缺失，差额 `-12880.00`，首要归因 `filter_membership`，退出码 `1`（发现差异）。20 组基准的期望见 [examples/benchmarks/README.md](examples/benchmarks/README.md)。
+`gmv-recon` 的预期结果：左表 4 行 `REFUNDED` 订单在右表缺失（`-3000.00`，归因 `filter_membership`）；2 行 USD / CNY 币种差异按 `1 USD = 7.1 CNY` 折算后金额一致（原币种差额 `-1830.00`，归因 `currency`）。总差额 `-4830.00`，残差 `0.00`，退出码 `1`（发现差异）。另一组 `orders-recon` 演示左右值列名不同与一对多粒度归因 `grain`；20 组基准的期望见 [examples/benchmarks/README.md](examples/benchmarks/README.md)。
 
 | 退出码 | 含义 |
 |---|---|
@@ -183,7 +183,7 @@ key:
 
 ## 输出与报告
 
-`compare --out DIR` 与 `explain --out DIR` 写出四件套（D8 已实现，CLI 于 D9 接入：`recon_diff.io.writers.write_reports(out_dir, view)`；同一份 `ReportView` 渲染，同一结果四种输出）：
+`compare --out DIR` 与 `explain --out DIR` 写出四件套（通过 `recon_diff.io.writers.write_reports(out_dir, view)`；同一份 `ReportView` 渲染，同一结果四种输出）：
 
 | 文件 | 内容 |
 |---|---|
@@ -194,6 +194,12 @@ key:
 
 四份产物共用同一份 `ReportView`（摘要、指标、归因条目与金额、残差、差异清单完全同口径）：HTML 为单文件、样式内联、无脚本、零外链；Excel 含「概览」「归因」「残差」「差异明细」（按新增 / 缺失 / 变更分色高亮）与「变更列」工作表，并对以 `=` 开头的文本做了公式注入防护。`diff-result.json` 的顶层字段为 `schema_version`（当前 `1`）、`tool`、`tool_version`、`diff_result`、`explain_context` 与 `attribution`（未执行归因时为 `null`），`recon-diff explain` 读取它即可在不重读原表的情况下重新归因。
 
+## 示例
+
+- [examples/gmv-recon](examples/gmv-recon/README.md)：GMV 对账，演示 `filter_membership`（退款行过滤）与 `currency`（USD/CNY 折算）混合归因；缺失 4 行、变更 2 行，净差额 `-4830.00`，残差 `0.00`。
+- [examples/orders-recon](examples/orders-recon/README.md)：订单汇总表与行项目明细对账，演示左右值列名不同（`order_amount` 对 `line_amount`）与一对多粒度归因 `grain`；净差额 `0.00`，绝对差额 `3200.00`。
+- 两组示例均为完全合成的虚拟订单数据，不含任何企业真实数据；可直接按各自 README 中的 `recon-diff compare` 命令复跑并查看四件套报告。
+
 ## 合成对账基准
 
 [examples/benchmarks](examples/benchmarks/README.md) 含 20 组程序合成的对账用例（`case-01` ～ `case-20`，全部为虚拟订单，不含任何企业真实数据），覆盖 7 条归因规则、混合归因、完全一致、无归因（防误报）与 fuzzy 近似主键。每组包含 `left.csv`、`right.csv`、`config.yaml` 与带「已知根因」的 `case.yaml`，可确定性重新生成：
@@ -202,12 +208,12 @@ key:
 .\.venv\Scripts\python.exe scripts\generate_benchmarks.py
 ```
 
-当前进度：20 组基准归因校验 20/20 通过，7 条规则均有基准命中；混合归因 `case-16` / `case-17` 的排序与 `case.yaml` 一致，`case-14` / `case-19` 无差异，`case-15` 不误报（残差 100%）。
+当前进度：20 组基准归因校验 20/20 通过，7 条规则均有基准命中；混合归因 `case-16` / `case-17` 的排序与 `case.yaml` 一致，`case-14` / `case-19` 无差异，`case-15` 不误报（残差 100%）。20 组基准也全部经 CLI `compare --out` 端到端回归，退出码、差额与归因均与 `case.yaml` 一致。
 
 ## CI 集成
 
 ```yaml
-# 可直接运行（D11 将交付 action.yml 与可复制的工作流片段）
+# 核心对账步骤（D11 将交付可复用 action.yml 与完整可复制工作流）
 - name: 报表对账
   run: recon-diff compare --left left.csv --right right.csv --config recon-diff.yaml --out out
 ```
@@ -247,7 +253,7 @@ key:
 
 ## 路线图
 
-**v0.1.0（开发中）**
+**v0.1.0（核心功能已实现，待发布）**
 
 - [x] 配置校验（pydantic 严格模式）与 CSV / TSV / XLSX 读取器（D2）
 - [x] 主键归一化（`trim` / `width` / `case` / `number`）与复合主键（D3）
@@ -257,7 +263,7 @@ key:
 - [x] 其余 5 条归因规则：`currency`、`dedup_key`、`grain`、`rounding`、`late_arrival`，20 组基准归因校验 20/20 命中（D7）
 - [x] 四格式报告：`report.md`、`report.html`、`diff.xlsx`、`diff-result.json`（D8）
 - [x] CLI `compare` / `explain` / `init` 接入与退出码 0 / 1 / 2（D9）
-- [ ] 端到端示例、README 完稿与演示素材（D10）
+- [x] 独立示例（2 组）、端到端测试与 README 完稿（D10）
 - [ ] GitHub Action 与 v0.1.0 发布（D11–D12，发布前单独确认）
 
 **v0.2**：只读数据库适配（DuckDB 读 Parquet 起步）、大文件流式处理。
@@ -269,6 +275,8 @@ key:
 - 许可证：[Apache-2.0](LICENSE)
 - 贡献指南：[CONTRIBUTING.md](CONTRIBUTING.md)
 - 配置说明：[docs/config.md](docs/config.md)
+- 示例一（GMV / 过滤 + 币种）：[examples/gmv-recon/README.md](examples/gmv-recon/README.md)
+- 示例二（订单 / 列名映射 + 粒度）：[examples/orders-recon/README.md](examples/orders-recon/README.md)
 - 合成对账基准：[examples/benchmarks/README.md](examples/benchmarks/README.md)
 - 更新日志：[CHANGELOG.md](CHANGELOG.md)
 - English README：[README.en.md](README.en.md)

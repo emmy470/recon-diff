@@ -171,6 +171,11 @@ key:
   columns: [order_id]
 ```
 
+可直接运行的两组完整 YAML 示例见
+[examples/gmv-recon/config.yaml](../examples/gmv-recon/config.yaml)（过滤 + 币种）与
+[examples/orders-recon/config.yaml](../examples/orders-recon/config.yaml)（值列名映射 + 粒度），
+各自的 `README.md` 附有预期差异与归因结果。
+
 ## 8. 退出码
 
 | 退出码 | 含义 |

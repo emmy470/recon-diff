@@ -15,8 +15,8 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
-> **Status: v0.1.0 in development.** The core library and CLI are usable: config validation and CSV / TSV / XLSX readers, key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, the attribution engine with all 7 rules, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` subcommands with exit codes `0` / `1` / `2`, and 20 reproducible synthetic reconciliation benchmarks (see the [Roadmap](#roadmap)).
-> The Quick start commands below run as shown after a source install (`pip install -e ".[dev]"`); standalone examples and the final README pass land in D10.
+> **Status: v0.1.0 core features implemented; GitHub Action and release pending.** The core library and CLI are usable: config validation and CSV / TSV / XLSX readers, key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, the attribution engine with all 7 rules, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` subcommands with exit codes `0` / `1` / `2`, 2 standalone reconciliation examples, and 20 reproducible synthetic benchmarks (see the [Roadmap](#roadmap)).
+> The Quick start commands below run as shown after a source install (`pip install -e ".[dev]"`); the D11 GitHub Action and D12 PyPI / Release publishing will be confirmed separately before execution.
 
 > Two reports differ by 160k, and most of the time the system is not broken — the definitions are.
 > `recon-diff` reads two CSV / Excel exports, aligns rows by key, and checks candidate explanations such as time windows, filter conditions, duplicate keys, currency, and rounding. In 30 seconds you get a report of where the 160k went and why.
@@ -60,16 +60,16 @@ recon-diff init --output recon-diff.yaml
 
 # 2) Reconcile two reports: terminal summary + four output files
 recon-diff compare `
-  --left   examples/benchmarks/case-01-refund-filter/left.csv `
-  --right  examples/benchmarks/case-01-refund-filter/right.csv `
-  --config examples/benchmarks/case-01-refund-filter/config.yaml `
-  --out out/case-01
+  --left   examples/gmv-recon/left.csv `
+  --right  examples/gmv-recon/right.csv `
+  --config examples/gmv-recon/config.yaml `
+  --out out/gmv-recon
 
-# 3) Re-run attribution on an existing diff-result.json with a different config
-recon-diff explain --diff-result out/case-01/diff-result.json --config recon-diff.yaml
+# 3) Re-run attribution on an existing diff-result.json (add --config to override settings)
+recon-diff explain --diff-result out/gmv-recon/diff-result.json --format md
 ```
 
-Expected result for `case-01`: 37 `REFUNDED` orders exist on the left and are missing on the right, net difference `-12880.00`, top attribution `filter_membership`, exit code `1` (differences found). See [examples/benchmarks/README.md](examples/benchmarks/README.md) for the expectations of all 20 cases.
+Expected result for `gmv-recon`: 4 `REFUNDED` orders exist on the left and are missing on the right (`-3000.00`, attributed to `filter_membership`); 2 USD / CNY rows match after converting at `1 USD = 7.1 CNY` (raw-currency difference `-1830.00`, attributed to `currency`). Net difference `-4830.00`, residual `0.00`, exit code `1` (differences found). The second example, `orders-recon`, demonstrates different value column names and one-to-many grain attribution (`grain`); see [examples/benchmarks/README.md](examples/benchmarks/README.md) for the expectations of all 20 benchmark cases.
 
 | Exit code | Meaning |
 |---|---|
@@ -183,7 +183,7 @@ Unknown fields are rejected at every level: a misspelled field name fails with t
 
 ## Outputs and reports
 
-`compare --out DIR` and `explain --out DIR` write four artifacts (implemented in D8, wired to the CLI in D9 via `recon_diff.io.writers.write_reports(out_dir, view)`; one `ReportView` rendered four ways):
+`compare --out DIR` and `explain --out DIR` write four artifacts (via `recon_diff.io.writers.write_reports(out_dir, view)`; one `ReportView` rendered four ways):
 
 | File | Content |
 |---|---|
@@ -194,6 +194,12 @@ Unknown fields are rejected at every level: a misspelled field name fails with t
 
 All four artifacts share one `ReportView`, so the summary, metrics, attribution entries and amounts, residual, and diff list are identical across formats: HTML is a single file with inline styles, no scripts, and zero external references; the Excel workbook contains "概览", "归因", "残差", "差异明细" (colour-coded by added / removed / changed) and "变更列" sheets, and guards text starting with `=` against formula injection. The top-level fields of `diff-result.json` are `schema_version` (currently `1`), `tool`, `tool_version`, `diff_result`, `explain_context`, and `attribution` (`null` when attribution was not run); `recon-diff explain` reads it to re-run attribution without re-reading the source tables.
 
+## Examples
+
+- [examples/gmv-recon](examples/gmv-recon/README.md): GMV reconciliation demonstrating mixed `filter_membership` (refund rows filtered out) and `currency` (USD / CNY conversion) attribution; 4 removed rows, 2 changed rows, net difference `-4830.00`, residual `0.00`.
+- [examples/orders-recon](examples/orders-recon/README.md): order summary versus line-item detail, demonstrating different value column names (`order_amount` vs `line_amount`) and one-to-many `grain` attribution; net difference `0.00`, absolute difference `3200.00`.
+- Both examples use fully synthetic virtual orders with no real company data; run the `recon-diff compare` command in each README to reproduce the four report artifacts.
+
 ## Synthetic benchmarks
 
 [examples/benchmarks](examples/benchmarks/README.md) contains 20 programmatically generated reconciliation cases (`case-01` to `case-20`, all virtual orders, no real company data). They cover all 7 attribution rules, mixed attributions, identical inputs, unexplained differences (false-positive guard), and fuzzy key matching. Each case ships `left.csv`, `right.csv`, `config.yaml`, and a `case.yaml` with the known root cause; everything can be regenerated deterministically:
@@ -202,12 +208,12 @@ All four artifacts share one `ReportView`, so the summary, metrics, attribution 
 .\.venv\Scripts\python.exe scripts\generate_benchmarks.py
 ```
 
-Current progress: all 20 benchmark attribution checks pass (20/20) and all 7 rules are exercised by at least one case. The mixed cases `case-16` / `case-17` match the priority declared in `case.yaml`, `case-14` / `case-19` have no differences, and `case-15` stays clean with no false positives (100% residual).
+Current progress: all 20 benchmark attribution checks pass (20/20) and all 7 rules are exercised by at least one case. The mixed cases `case-16` / `case-17` match the priority declared in `case.yaml`, `case-14` / `case-19` have no differences, and `case-15` stays clean with no false positives (100% residual). All 20 cases are also exercised end-to-end through CLI `compare --out`, with exit codes, deltas, and attributions matching `case.yaml`.
 
 ## CI integration
 
 ```yaml
-# Usable today (D11 will deliver action.yml and copy-paste workflow snippets)
+# Core reconciliation step (D11 will deliver a reusable action.yml and copy-paste workflow snippets)
 - name: Reconcile reports
   run: recon-diff compare --left left.csv --right right.csv --config recon-diff.yaml --out out
 ```
@@ -247,7 +253,7 @@ Current progress: all 20 benchmark attribution checks pass (20/20) and all 7 rul
 
 ## Roadmap
 
-**v0.1.0 (in development)**
+**v0.1.0 (core features implemented, release pending)**
 
 - [x] Config validation (strict pydantic models) and CSV / TSV / XLSX readers (D2)
 - [x] Key normalization (`trim` / `width` / `case` / `number`) and composite keys (D3)
@@ -257,7 +263,7 @@ Current progress: all 20 benchmark attribution checks pass (20/20) and all 7 rul
 - [x] Remaining 5 attribution rules (`currency`, `dedup_key`, `grain`, `rounding`, `late_arrival`) and 20/20 benchmark attribution hits (D7)
 - [x] Four report formats: `report.md`, `report.html`, `diff.xlsx`, `diff-result.json` (D8)
 - [x] CLI `compare` / `explain` / `init` wiring and exit codes 0 / 1 / 2 (D9)
-- [ ] End-to-end examples, final README pass, and demo assets (D10)
+- [x] Standalone examples (2), end-to-end tests, and final README pass (D10)
 - [ ] GitHub Action and v0.1.0 release (D11–D12, confirmed separately before publishing)
 
 **v0.2**: read-only database adapters (DuckDB over Parquet first) and streaming for large files.
@@ -269,6 +275,8 @@ Current progress: all 20 benchmark attribution checks pass (20/20) and all 7 rul
 - License: [Apache-2.0](LICENSE)
 - Contributing guide: [CONTRIBUTING.md](CONTRIBUTING.md)
 - Configuration reference: [docs/config.md](docs/config.md) (Simplified Chinese)
+- Example 1 (GMV / filter + currency): [examples/gmv-recon/README.md](examples/gmv-recon/README.md) (Simplified Chinese)
+- Example 2 (orders / column mapping + grain): [examples/orders-recon/README.md](examples/orders-recon/README.md) (Simplified Chinese)
 - Synthetic benchmarks: [examples/benchmarks/README.md](examples/benchmarks/README.md) (Simplified Chinese)
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
 - Chinese README: [README.md](README.md)
