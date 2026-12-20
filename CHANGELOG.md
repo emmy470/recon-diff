@@ -25,5 +25,10 @@
   `late_arrival`（缺失 / 新增行时间晚于 `cutoff`）；7 条规则全部注册，20 组合成基准归因校验 20/20 命中。
 - 双语 README（`README.md` 简体中文 + `README.en.md` English）、`assets/logo.svg` 项目 Logo、
   统一的作者署名与致谢（GitHub `emmy470` ｜ Gitee `KingSleyF`）。
+- D8 报告层：`report/`（`ReportView` 统一视图与 `console` / `markdown` / `html` / `excel` 渲染）与
+  `io/writers.py`（四件套 `report.md` / `report.html` / `diff.xlsx` / `diff-result.json` 写出及
+  `diff-result.json` 校验读取）；HTML 单文件、样式内联、无脚本、零外链；Excel 含「概览」「归因」「残差」
+  「差异明细」（按新增 / 缺失 / 变更分色高亮）与「变更列」工作表，并防护公式注入；`diff-result.json`
+  含 `schema_version`、`diff_result`、`explain_context`、`attribution`（未归因时为 `null`）。
 
 [Unreleased]: https://github.com/emmy470/recon-diff/commits/main

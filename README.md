@@ -16,7 +16,7 @@
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
 > **开发状态：v0.1.0 开发中。** 核心库已实现：配置校验与 CSV / TSV / XLSX 读取、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、归因引擎与全部 7 条规则，以及 20 组可复算的合成对账基准（逐项见[路线图](#路线图)）。
-> `recon-diff --help` 与 `--version` 已可用；`compare` / `explain` / `init` 三个子命令尚未接入业务逻辑（当前返回退出码 `2`，计划 D9 接入），四格式报告计划 D8 接入。**下文命令示例为目标用法**，接入后回填实测输出。
+> `recon-diff --help` 与 `--version` 已可用；四格式报告层（终端摘要、Markdown、单文件 HTML、Excel 差异工作簿与 `diff-result.json`）已实现（D8），可通过 `recon_diff.report` / `recon_diff.io.writers` 调用；`compare` / `explain` / `init` 三个子命令尚未接入业务逻辑（当前返回退出码 `2`，计划 D9 接入）。**下文命令示例为目标用法**，接入后回填实测输出。
 
 > 两张报表差 16 万，多数时候不是系统坏了，而是口径不同。
 > `recon-diff` 读两份 CSV / Excel，按主键对齐差异行，自动比对时间窗口、过滤条件、去重键、币种、舍入这些候选归因，30 秒给出一份「差异在哪 16 万、因为什么」的报告。
@@ -77,7 +77,7 @@ recon-diff explain --diff-result out/case-01/diff-result.json --config recon-dif
 | `1` | 存在差异（可用于 CI 门禁） |
 | `2` | 配置或输入错误（配置文件、参数、CSV / TSV / XLSX 读取等问题） |
 
-当前可直接使用的是 `recon_diff` Python 包：`recon_diff.config.load_config` 读取并校验配置，`recon_diff.compare.run_compare` 完成对齐与差异比较，`recon_diff.explain.explain_run` 执行归因。
+当前可直接使用的是 `recon_diff` Python 包：`recon_diff.config.load_config` 读取并校验配置，`recon_diff.compare.run_compare` 完成对齐与差异比较，`recon_diff.explain.explain_run` 执行归因，`recon_diff.report.build_report` + `recon_diff.io.writers.write_reports` 写出四件套报告。
 
 ## 它解决什么问题
 
@@ -183,7 +183,7 @@ key:
 
 ## 输出与报告
 
-`compare --out DIR` 的目标产物（计划 D8 接入，同一份结果四种输出）：
+`compare --out DIR` 写出四件套（D8 已实现：`recon_diff.io.writers.write_reports(out_dir, view)`；同一份 `ReportView` 渲染，同一结果四种输出）：
 
 | 文件 | 内容 |
 |---|---|
@@ -191,6 +191,8 @@ key:
 | `report.html` | 单文件 HTML，样式内联、零外部依赖，可直接发群或归档 |
 | `diff.xlsx` | Excel 差异工作簿：差异行高亮 + 归因页 |
 | `diff-result.json` | 机器可读的差异与归因结果，也是 `recon-diff explain` 的输入 |
+
+四份产物共用同一份 `ReportView`（摘要、指标、归因条目与金额、残差、差异清单完全同口径）：HTML 为单文件、样式内联、无脚本、零外链；Excel 含「概览」「归因」「残差」「差异明细」（按新增 / 缺失 / 变更分色高亮）与「变更列」工作表，并对以 `=` 开头的文本做了公式注入防护。`diff-result.json` 的顶层字段为 `schema_version`（当前 `1`）、`tool`、`tool_version`、`diff_result`、`explain_context` 与 `attribution`（未执行归因时为 `null`），`recon-diff explain` 读取它即可在不重读原表的情况下重新归因。
 
 ## 合成对账基准
 
@@ -253,7 +255,7 @@ key:
 - [x] 容差比较、差异引擎（added / removed / changed）与 20 组合成基准（D5）
 - [x] 归因引擎与 2 条规则：`filter_membership`、`time_window`（D6）
 - [x] 其余 5 条归因规则：`currency`、`dedup_key`、`grain`、`rounding`、`late_arrival`，20 组基准归因校验 20/20 命中（D7）
-- [ ] 四格式报告：`report.md`、`report.html`、`diff.xlsx`、`diff-result.json`（D8）
+- [x] 四格式报告：`report.md`、`report.html`、`diff.xlsx`、`diff-result.json`（D8）
 - [ ] CLI `compare` / `explain` / `init` 接入与退出码 0 / 1 / 2（D9）
 - [ ] 端到端示例、README 完稿与演示素材（D10）
 - [ ] GitHub Action 与 v0.1.0 发布（D11–D12，发布前单独确认）

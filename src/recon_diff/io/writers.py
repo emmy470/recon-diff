@@ -1,0 +1,212 @@
+"""报告落盘：四件套写出（report.md / report.html / diff.xlsx / diff-result.json）与 diff-result.json 读写。"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from recon_diff import __version__
+from recon_diff.errors import DiffResultError, ReconError
+from recon_diff.models import AttributionResult, DiffResult, ExplainContext
+from recon_diff.report import ReportView, render_html, render_markdown, write_excel
+
+SCHEMA_VERSION = 1
+
+REPORT_MARKDOWN = "report.md"
+REPORT_HTML = "report.html"
+REPORT_EXCEL = "diff.xlsx"
+DIFF_RESULT_JSON = "diff-result.json"
+REPORT_FILENAMES: tuple[str, ...] = (REPORT_MARKDOWN, REPORT_HTML, REPORT_EXCEL, DIFF_RESULT_JSON)
+
+
+@dataclass(frozen=True)
+class ReportFiles:
+    """一次四件套写出的产物路径。"""
+
+    out_dir: Path
+    markdown: Path
+    html: Path
+    excel: Path
+    json: Path
+
+
+@dataclass(frozen=True)
+class StoredDiffResult:
+    """从 diff-result.json 还原出的差异结果、归因上下文与归因结果。"""
+
+    result: DiffResult
+    context: ExplainContext
+    attribution: AttributionResult | None
+    schema_version: int = SCHEMA_VERSION
+
+
+def context_from_result(result: DiffResult) -> ExplainContext:
+    """当 JSON 中没有 explain_context 时，从 DiffResult 构造最小可用的归因上下文。"""
+    return ExplainContext(
+        left_name=result.left_name,
+        right_name=result.right_name,
+        key_columns=list(result.key_columns),
+        value_pairs=list(result.value_pairs),
+        left_profile=result.left_profile,
+        right_profile=result.right_profile,
+    )
+
+
+def build_result_payload(
+    result: DiffResult,
+    context: ExplainContext | None,
+    attribution: AttributionResult | None,
+) -> dict[str, Any]:
+    """构造 diff-result.json 的完整 JSON 结构。"""
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "tool": "recon-diff",
+        "tool_version": __version__,
+        "diff_result": result.to_dict(),
+        "explain_context": context.to_dict() if context is not None else None,
+        "attribution": attribution.to_dict() if attribution is not None else None,
+    }
+
+
+def _write_text(path: Path, text: str) -> Path:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+    except OSError as exc:
+        raise ReconError(f"无法写入文件: {exc}", path=str(path)) from exc
+    return path
+
+
+def write_diff_result_json(
+    path: str | Path,
+    *,
+    result: DiffResult,
+    context: ExplainContext | None,
+    attribution: AttributionResult | None,
+) -> Path:
+    """写出 diff-result.json（UTF-8、两空格缩进、末尾换行）。"""
+    payload = build_result_payload(result, context, attribution)
+    text = json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n"
+    return _write_text(Path(path), text)
+
+
+def load_diff_result_json(path: str | Path) -> StoredDiffResult:
+    """读取并校验 diff-result.json；任何格式或结构问题抛出 DiffResultError。"""
+    file_path = Path(path)
+    if not file_path.exists():
+        raise DiffResultError(f"diff-result 文件不存在: {file_path}")
+    if file_path.is_dir():
+        raise DiffResultError("diff-result 路径是目录，不是文件", path=str(file_path))
+    try:
+        text = file_path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise DiffResultError("diff-result 文件不是有效的 UTF-8 文本", path=str(file_path)) from exc
+    except OSError as exc:
+        raise DiffResultError(f"无法读取 diff-result 文件: {exc}", path=str(file_path)) from exc
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise DiffResultError(f"diff-result 不是合法 JSON: {exc}", path=str(file_path)) from exc
+    if not isinstance(payload, dict):
+        raise DiffResultError("diff-result 顶层必须是 JSON 对象", path=str(file_path))
+
+    version = payload.get("schema_version", SCHEMA_VERSION)
+    if version != SCHEMA_VERSION:
+        raise DiffResultError(
+            f"不支持的 diff-result schema_version: {version}（当前支持 {SCHEMA_VERSION}）",
+            path=str(file_path),
+        )
+    raw_result = payload.get("diff_result")
+    if not isinstance(raw_result, dict):
+        raise DiffResultError("diff-result 缺少 diff_result 对象", path=str(file_path))
+    try:
+        result = DiffResult.from_dict(raw_result)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise DiffResultError(
+            f"diff-result 的 diff_result 结构无效: {exc}", path=str(file_path)
+        ) from exc
+
+    raw_context = payload.get("explain_context")
+    try:
+        if raw_context is None:
+            context = context_from_result(result)
+        elif isinstance(raw_context, dict):
+            context = ExplainContext.from_dict(
+                raw_context,
+                left_profile=result.left_profile,
+                right_profile=result.right_profile,
+            )
+        else:
+            raise TypeError("explain_context 必须是对象或 null")
+    except (KeyError, TypeError, ValueError) as exc:
+        raise DiffResultError(
+            f"diff-result 的 explain_context 结构无效: {exc}", path=str(file_path)
+        ) from exc
+
+    raw_attribution = payload.get("attribution")
+    try:
+        if raw_attribution is None:
+            attribution = None
+        elif isinstance(raw_attribution, dict):
+            attribution = AttributionResult.from_dict(raw_attribution)
+        else:
+            raise TypeError("attribution 必须是对象或 null")
+    except (KeyError, TypeError, ValueError) as exc:
+        raise DiffResultError(
+            f"diff-result 的 attribution 结构无效: {exc}", path=str(file_path)
+        ) from exc
+
+    return StoredDiffResult(
+        result=result,
+        context=context,
+        attribution=attribution,
+        schema_version=int(version),
+    )
+
+
+def write_reports(out_dir: str | Path, view: ReportView) -> ReportFiles:
+    """把同一份报告视图写成四件套：report.md / report.html / diff.xlsx / diff-result.json。"""
+    directory = Path(out_dir)
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ReconError(f"无法创建输出目录: {exc}", path=str(directory)) from exc
+    files = ReportFiles(
+        out_dir=directory,
+        markdown=directory / REPORT_MARKDOWN,
+        html=directory / REPORT_HTML,
+        excel=directory / REPORT_EXCEL,
+        json=directory / DIFF_RESULT_JSON,
+    )
+    _write_text(files.markdown, render_markdown(view))
+    _write_text(files.html, render_html(view))
+    try:
+        write_excel(view, files.excel)
+    except OSError as exc:
+        raise ReconError(f"无法写入 Excel 工作簿: {exc}", path=str(files.excel)) from exc
+    write_diff_result_json(
+        files.json,
+        result=view.result,
+        context=view.context,
+        attribution=view.attribution,
+    )
+    return files
+
+
+__all__ = [
+    "DIFF_RESULT_JSON",
+    "REPORT_EXCEL",
+    "REPORT_FILENAMES",
+    "REPORT_HTML",
+    "REPORT_MARKDOWN",
+    "SCHEMA_VERSION",
+    "ReportFiles",
+    "StoredDiffResult",
+    "build_result_payload",
+    "context_from_result",
+    "load_diff_result_json",
+    "write_diff_result_json",
+    "write_reports",
+]
