@@ -11,6 +11,11 @@
 - 参数优先级：**CLI 显式参数 > 配置文件 > 内置默认值**。
 - `left.file` / `right.file` 仅作说明用途；实际读取的文件始终由命令行 `--left` / `--right` 决定。
 
+命令行开关与配置的对应关系：`--null-equal` / `--no-null-equal` 显式覆盖 `comparison.null_equal`
+（不传时沿用配置文件或默认值）；`--trim` / `--ignore-case` / `--normalize-width` 与
+`key.normalize` 合并去重；`--key` / `--value` 整体覆盖配置中的列声明（`--value` 为同名值列，
+左右列名不同时请使用 `left.value_columns` / `right.value_columns`）。
+
 ## 2. 顶层结构
 
 | 字段 | 类型 | 默认值 | 说明 |

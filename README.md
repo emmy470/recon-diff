@@ -15,8 +15,8 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
-> **开发状态：v0.1.0 开发中。** 核心库已实现：配置校验与 CSV / TSV / XLSX 读取、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、归因引擎与全部 7 条规则，以及 20 组可复算的合成对账基准（逐项见[路线图](#路线图)）。
-> `recon-diff --help` 与 `--version` 已可用；四格式报告层（终端摘要、Markdown、单文件 HTML、Excel 差异工作簿与 `diff-result.json`）已实现（D8），可通过 `recon_diff.report` / `recon_diff.io.writers` 调用；`compare` / `explain` / `init` 三个子命令尚未接入业务逻辑（当前返回退出码 `2`，计划 D9 接入）。**下文命令示例为目标用法**，接入后回填实测输出。
+> **开发状态：v0.1.0 开发中。** 核心库与命令行已可用：配置校验与 CSV / TSV / XLSX 读取、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、归因引擎与全部 7 条规则、四格式报告层（终端摘要、Markdown、单文件 HTML、Excel 差异工作簿与 `diff-result.json`）、`compare` / `explain` / `init` 子命令与退出码 `0` / `1` / `2`，以及 20 组可复算的合成对账基准（逐项见[路线图](#路线图)）。
+> 下文「快速开始」命令在源码安装（`pip install -e ".[dev]"`）后可直接运行；独立示例与 README 定稿在 D10 收尾。
 
 > 两张报表差 16 万，多数时候不是系统坏了，而是口径不同。
 > `recon-diff` 读两份 CSV / Excel，按主键对齐差异行，自动比对时间窗口、过滤条件、去重键、币种、舍入这些候选归因，30 秒给出一份「差异在哪 16 万、因为什么」的报告。
@@ -52,7 +52,7 @@ macOS / Linux 将最后两行换成 `source .venv/bin/activate`、`pip install -
 
 ## 快速开始
 
-> 以下为 v0.1 目标用法：`init` / `compare` / `explain` 子命令正在 D9 接入，当前执行会提示未接入并返回退出码 `2`。
+> 以下命令可直接运行（Windows PowerShell 续行符为反引号 `` ` ``；macOS / Linux 改成 `\`）。
 
 ```powershell
 # 1) 生成带注释的对账配置模板（口径声明写进 YAML）
@@ -77,7 +77,7 @@ recon-diff explain --diff-result out/case-01/diff-result.json --config recon-dif
 | `1` | 存在差异（可用于 CI 门禁） |
 | `2` | 配置或输入错误（配置文件、参数、CSV / TSV / XLSX 读取等问题） |
 
-当前可直接使用的是 `recon_diff` Python 包：`recon_diff.config.load_config` 读取并校验配置，`recon_diff.compare.run_compare` 完成对齐与差异比较，`recon_diff.explain.explain_run` 执行归因，`recon_diff.report.build_report` + `recon_diff.io.writers.write_reports` 写出四件套报告。
+三个子命令均已接入业务逻辑：`compare` 对账并归因（可 `--out DIR` 写出四件套），`explain` 对已有 `diff-result.json` 重新归因，`init` 生成带注释的配置模板；配置或输入错误统一输出中文提示并以退出码 `2` 结束。也可以直接调用 Python API：`recon_diff.config.load_config`、`recon_diff.compare.run_compare`、`recon_diff.explain.explain_run`、`recon_diff.report.build_report` 与 `recon_diff.io.writers.write_reports`。
 
 ## 它解决什么问题
 
@@ -95,7 +95,7 @@ recon-diff explain --diff-result out/case-01/diff-result.json --config recon-dif
 | `recon-diff explain` | 对已有 `diff-result.json` 重新归因（可换配置） | `--diff-result FILE` `--config FILE` `--format text\|md\|json` `--out DIR` |
 | `recon-diff init` | 生成 `recon-diff.yaml` 配置模板 | `--output FILE`（默认 `recon-diff.yaml`）`--force` |
 
-当前 `recon-diff --help` 已展示上述选项；子命令的业务逻辑在 D9 接入，参数默认值以届时实现为准。
+`--format` 只影响标准输出（`text` 为终端摘要、`md` 为 Markdown、`json` 为完整 `diff-result.json` 同构负载），`--out DIR` 始终写出四件套文件。`--null-equal` / `--no-null-equal` 未传时沿用配置或默认值，显式传入则覆盖配置。
 
 ## 归因规则
 
@@ -183,7 +183,7 @@ key:
 
 ## 输出与报告
 
-`compare --out DIR` 写出四件套（D8 已实现：`recon_diff.io.writers.write_reports(out_dir, view)`；同一份 `ReportView` 渲染，同一结果四种输出）：
+`compare --out DIR` 与 `explain --out DIR` 写出四件套（D8 已实现，CLI 于 D9 接入：`recon_diff.io.writers.write_reports(out_dir, view)`；同一份 `ReportView` 渲染，同一结果四种输出）：
 
 | 文件 | 内容 |
 |---|---|
@@ -207,7 +207,7 @@ key:
 ## CI 集成
 
 ```yaml
-# 规划中（D11 交付 action.yml 与可复制的工作流片段）
+# 可直接运行（D11 将交付 action.yml 与可复制的工作流片段）
 - name: 报表对账
   run: recon-diff compare --left left.csv --right right.csv --config recon-diff.yaml --out out
 ```
@@ -256,7 +256,7 @@ key:
 - [x] 归因引擎与 2 条规则：`filter_membership`、`time_window`（D6）
 - [x] 其余 5 条归因规则：`currency`、`dedup_key`、`grain`、`rounding`、`late_arrival`，20 组基准归因校验 20/20 命中（D7）
 - [x] 四格式报告：`report.md`、`report.html`、`diff.xlsx`、`diff-result.json`（D8）
-- [ ] CLI `compare` / `explain` / `init` 接入与退出码 0 / 1 / 2（D9）
+- [x] CLI `compare` / `explain` / `init` 接入与退出码 0 / 1 / 2（D9）
 - [ ] 端到端示例、README 完稿与演示素材（D10）
 - [ ] GitHub Action 与 v0.1.0 发布（D11–D12，发布前单独确认）
 
