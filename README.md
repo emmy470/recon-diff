@@ -15,7 +15,7 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
-> **开发状态：v0.1.0 开发中。** 核心库已实现：配置校验与 CSV / TSV / XLSX 读取、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、归因引擎与 2 条规则，以及 20 组可复算的合成对账基准（逐项见[路线图](#路线图)）。
+> **开发状态：v0.1.0 开发中。** 核心库已实现：配置校验与 CSV / TSV / XLSX 读取、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、归因引擎与全部 7 条规则，以及 20 组可复算的合成对账基准（逐项见[路线图](#路线图)）。
 > `recon-diff --help` 与 `--version` 已可用；`compare` / `explain` / `init` 三个子命令尚未接入业务逻辑（当前返回退出码 `2`，计划 D9 接入），四格式报告计划 D8 接入。**下文命令示例为目标用法**，接入后回填实测输出。
 
 > 两张报表差 16 万，多数时候不是系统坏了，而是口径不同。
@@ -105,11 +105,11 @@ recon-diff explain --diff-result out/case-01/diff-result.json --config recon-dif
 |---|---|---|---|
 | `filter_membership` | 差异行集中在某个低基数分类列的同一取值（占比 ≥ `min_share`），且该取值在另一侧几乎不出现（≤ 2%） | 缺失 / 新增 | 已实现（D6） |
 | `time_window` | 缺失 / 新增行集中在同一小时，或落在 00:00 日切边界 ±`boundary_minutes` 内；或变更行左右时间存在统一非零偏移 | 缺失 / 新增 / 变更 | 已实现（D6） |
-| `currency` | 变更行左右币种不同，按 `exchange_rates` 折算到 `base_currency` 后各值列一致 | 变更 | 计划 D7 |
-| `dedup_key` | 同一主键一侧行数更多，且多出的是整行重复 | 缺失 / 新增 | 计划 D7 |
-| `grain` | 同一主键两侧行数不同（如 1 行对多行）、没有整行重复，但主金额合计相等 | 缺失 / 新增 | 计划 D7 |
-| `rounding` | 仅有变更行，且每行全部值列的绝对差额不超过 `rounding_cap`（默认 `max(0.5, 20 × abs_tolerance)`） | 变更 | 计划 D7 |
-| `late_arrival` | 差异行时间晚于配置的 `cutoff` 截止时刻 | 缺失 / 新增 | 计划 D7 |
+| `currency` | 变更行左右币种不同，按 `exchange_rates` 折算到 `base_currency` 后各值列一致 | 变更 | 已实现（D7） |
+| `dedup_key` | 同一主键一侧行数更多，且多出的是整行重复 | 缺失 / 新增 | 已实现（D7） |
+| `grain` | 同一主键两侧行数不同（如 1 行对多行）、没有整行重复，但主金额合计相等 | 缺失 / 新增 | 已实现（D7） |
+| `rounding` | 每行全部值列的绝对差额不超过 `rounding_cap`（默认 `max(0.5, 20 × abs_tolerance)`） | 变更 | 已实现（D7） |
+| `late_arrival` | 缺失 / 新增行的时间晚于配置的 `cutoff` 截止时刻 | 缺失 / 新增 | 已实现（D7） |
 
 口径说明：
 
@@ -200,7 +200,7 @@ key:
 .\.venv\Scripts\python.exe scripts\generate_benchmarks.py
 ```
 
-当前进度：已实现的 2 条规则命中 6 组（`case-01` / `11` / `16` → `filter_membership`，`case-02` / `12` / `17` → `time_window`），`case-15` 不误报；其余 5 条规则在 D7 接入后补齐命中矩阵。
+当前进度：20 组基准归因校验 20/20 通过，7 条规则均有基准命中；混合归因 `case-16` / `case-17` 的排序与 `case.yaml` 一致，`case-14` / `case-19` 无差异，`case-15` 不误报（残差 100%）。
 
 ## CI 集成
 
@@ -251,8 +251,8 @@ key:
 - [x] 主键归一化（`trim` / `width` / `case` / `number`）与复合主键（D3）
 - [x] 主键匹配：exact 分组 + fuzzy 近似配对（rapidfuzz 相似度 ≥ 90，D4）
 - [x] 容差比较、差异引擎（added / removed / changed）与 20 组合成基准（D5）
-- [x] 归因引擎与 `filter_membership`、`time_window` 两条规则（D6）
-- [ ] 其余 5 条归因规则：`currency`、`dedup_key`、`grain`、`rounding`、`late_arrival`（D7）
+- [x] 归因引擎与 2 条规则：`filter_membership`、`time_window`（D6）
+- [x] 其余 5 条归因规则：`currency`、`dedup_key`、`grain`、`rounding`、`late_arrival`，20 组基准归因校验 20/20 命中（D7）
 - [ ] 四格式报告：`report.md`、`report.html`、`diff.xlsx`、`diff-result.json`（D8）
 - [ ] CLI `compare` / `explain` / `init` 接入与退出码 0 / 1 / 2（D9）
 - [ ] 端到端示例、README 完稿与演示素材（D10）

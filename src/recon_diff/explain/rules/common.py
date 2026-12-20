@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+import datetime as dt
+from collections.abc import Callable, Mapping, Sequence
 from decimal import Decimal
 from typing import Any, Literal
 
+from recon_diff.align import (
+    canonical_category,
+    canonical_decimal,
+    is_null,
+    parse_datetime,
+    parse_decimal,
+)
 from recon_diff.models import DiffItem, ExplainContext, Explanation
 
 EVIDENCE_LIMIT = 5
@@ -18,6 +26,32 @@ Side = Literal["left", "right"]
 def item_row(item: DiffItem, side: Side) -> dict[str, Any] | None:
     """返回差异项在指定一侧的行数据（该侧不存在该行时为 None）。"""
     return item.left if side == "left" else item.right
+
+
+def row_signature(row: Mapping[str, Any]) -> tuple[str, ...]:
+    """整行规范化签名：数值按规范十进制、文本全角转半角并去首尾空白、空值统一为 ""。"""
+    parts: list[str] = []
+    for column in sorted(row):
+        value = row[column]
+        if is_null(value):
+            parts.append("")
+            continue
+        parsed = parse_decimal(value)
+        if parsed is not None:
+            parts.append(canonical_decimal(parsed))
+        else:
+            parts.append(canonical_category(value))
+    return tuple(parts)
+
+
+def parse_optional_time(text: str | None, tz_name: str | None) -> dt.datetime | None:
+    """解析可选的时间文本；空值、未知时区或无法解析时返回 None。"""
+    if not text or not text.strip():
+        return None
+    try:
+        return parse_datetime(text, tz_name)
+    except ValueError:
+        return None
 
 
 def sum_abs(items: Sequence[DiffItem]) -> Decimal:
@@ -97,6 +131,8 @@ __all__ = [
     "amounts_close",
     "item_row",
     "make_explanation",
+    "parse_optional_time",
+    "row_signature",
     "sum_abs",
     "sum_signed",
     "to_float",

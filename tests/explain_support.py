@@ -9,6 +9,7 @@ from recon_diff.align import canonical_category, parse_datetime
 from recon_diff.compare import CompareRun, run_compare
 from recon_diff.config import load_config, resolve_compare_options
 from recon_diff.models import (
+    ColumnChange,
     DiffItem,
     DiffKind,
     ExplainContext,
@@ -61,6 +62,7 @@ def make_item(
     right: dict[str, Any] | None = None,
     time_left: str | None = None,
     time_right: str | None = None,
+    changes: tuple[ColumnChange, ...] | list[ColumnChange] = (),
 ) -> DiffItem:
     return DiffItem(
         item_id=item_id,
@@ -73,6 +75,7 @@ def make_item(
         delta=delta,
         time_left=time_left,
         time_right=time_right,
+        changes=tuple(changes),
     )
 
 
