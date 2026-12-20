@@ -16,7 +16,7 @@
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
 > **Status: v0.1.0 in development.** The core library is implemented: config validation and CSV / TSV / XLSX readers, key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, the attribution engine with all 7 rules, and 20 reproducible synthetic reconciliation benchmarks (see the [Roadmap](#roadmap) for item-by-item status).
-> `recon-diff --help` and `--version` work today. The `compare` / `explain` / `init` subcommands are not wired to the library yet (they currently exit with code `2`; planned for D9), and the four report formats are planned for D8. **Command examples below show the target v0.1 interface**; real outputs will be filled in once the subcommands land.
+> `recon-diff --help` and `--version` work today. The four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`) is implemented (D8) and available through `recon_diff.report` / `recon_diff.io.writers`. The `compare` / `explain` / `init` subcommands are not wired to the library yet (they currently exit with code `2`; planned for D9). **Command examples below show the target v0.1 interface**; real outputs will be filled in once the subcommands land.
 
 > Two reports differ by 160k, and most of the time the system is not broken — the definitions are.
 > `recon-diff` reads two CSV / Excel exports, aligns rows by key, and checks candidate explanations such as time windows, filter conditions, duplicate keys, currency, and rounding. In 30 seconds you get a report of where the 160k went and why.
@@ -77,7 +77,7 @@ Expected result for `case-01`: 37 `REFUNDED` orders exist on the left and are mi
 | `1` | Differences found (usable as a CI gate) |
 | `2` | Configuration or input error (config file, arguments, CSV / TSV / XLSX reading, etc.) |
 
-The `recon_diff` Python package is usable today: `recon_diff.config.load_config` loads and validates configuration, `recon_diff.compare.run_compare` aligns and diffs the two tables, and `recon_diff.explain.explain_run` runs attribution.
+The `recon_diff` Python package is usable today: `recon_diff.config.load_config` loads and validates configuration, `recon_diff.compare.run_compare` aligns and diffs the two tables, `recon_diff.explain.explain_run` runs attribution, and `recon_diff.report.build_report` + `recon_diff.io.writers.write_reports` write the four report artifacts.
 
 ## What it solves
 
@@ -183,7 +183,7 @@ Unknown fields are rejected at every level: a misspelled field name fails with t
 
 ## Outputs and reports
 
-Target outputs of `compare --out DIR` (planned for D8; one result rendered four ways):
+Outputs of `compare --out DIR` (implemented in D8 via `recon_diff.io.writers.write_reports(out_dir, view)`; one `ReportView` rendered four ways):
 
 | File | Content |
 |---|---|
@@ -191,6 +191,8 @@ Target outputs of `compare --out DIR` (planned for D8; one result rendered four 
 | `report.html` | Single-file HTML with inline styles and zero external dependencies — ready to share or archive |
 | `diff.xlsx` | Excel diff workbook: highlighted diff rows + attribution sheet |
 | `diff-result.json` | Machine-readable diff and attribution result; also the input to `recon-diff explain` |
+
+All four artifacts share one `ReportView`, so the summary, metrics, attribution entries and amounts, residual, and diff list are identical across formats: HTML is a single file with inline styles, no scripts, and zero external references; the Excel workbook contains "概览", "归因", "残差", "差异明细" (colour-coded by added / removed / changed) and "变更列" sheets, and guards text starting with `=` against formula injection. The top-level fields of `diff-result.json` are `schema_version` (currently `1`), `tool`, `tool_version`, `diff_result`, `explain_context`, and `attribution` (`null` when attribution was not run); `recon-diff explain` reads it to re-run attribution without re-reading the source tables.
 
 ## Synthetic benchmarks
 
@@ -253,7 +255,7 @@ Current progress: all 20 benchmark attribution checks pass (20/20) and all 7 rul
 - [x] Tolerance-aware comparison, diff engine (added / removed / changed), and 20 synthetic benchmarks (D5)
 - [x] Attribution engine with the `filter_membership` and `time_window` rules (D6)
 - [x] Remaining 5 attribution rules (`currency`, `dedup_key`, `grain`, `rounding`, `late_arrival`) and 20/20 benchmark attribution hits (D7)
-- [ ] Four report formats: `report.md`, `report.html`, `diff.xlsx`, `diff-result.json` (D8)
+- [x] Four report formats: `report.md`, `report.html`, `diff.xlsx`, `diff-result.json` (D8)
 - [ ] CLI `compare` / `explain` / `init` wiring and exit codes 0 / 1 / 2 (D9)
 - [ ] End-to-end examples, final README pass, and demo assets (D10)
 - [ ] GitHub Action and v0.1.0 release (D11–D12, confirmed separately before publishing)
