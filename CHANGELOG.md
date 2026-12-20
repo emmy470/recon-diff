@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-20
+
 ### Added
 
 - D1 仓库骨架：`pyproject.toml`、`recon-diff` CLI 骨架（`--help` / `--version`）、CI 工作流
@@ -52,5 +54,12 @@
   `.github/workflows/action-self-test.yml`（Ubuntu / Windows / macOS 一致样例冒烟、`gmv-recon`
   预期差异双模式、同仓库 PR 评论断言）、`docs/github-action.md`、中文长文
   `docs/articles/why-reports-disagree.zh.md` 与 `tests/test_github_action.py`；sdist 纳入 `action.yml`。
+- D12 PyPI 发布与 v0.1.0 Release：新增 `.github/workflows/publish.yml`（`release: published` 与
+  `workflow_dispatch`），校验标签 `v<version>` 与 `pyproject.toml` 版本一致，构建并在干净 venv
+  安装校验 sdist / wheel，通过 PyPI Trusted Publishing（`pypi` environment、`id-token: write`）
+  发布，再把两个发行文件上传到对应 GitHub Release；新增 `tests/test_publish_workflow.py` 覆盖
+  触发条件、构建校验、可信发布、Release 附件与版本元数据一致性；中英文 README 定稿为
+  v0.1.0 已发布并补齐 PyPI / Release / Action / 中文长文入口。
 
-[Unreleased]: https://github.com/emmy470/recon-diff/commits/main
+[Unreleased]: https://github.com/emmy470/recon-diff/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/emmy470/recon-diff/releases/tag/v0.1.0

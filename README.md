@@ -12,11 +12,13 @@
 **两张报表数字对不上时，按主键对齐差异行，用 7 条候选归因规则给出「差在哪、为什么差」，输出可复核的本地报告。**
 
 [![CI](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml?query=branch%3Amain)
+[![PyPI](https://img.shields.io/pypi/v/recon-diff.svg)](https://pypi.org/project/recon-diff/)
+[![Release](https://img.shields.io/github/v/release/emmy470/recon-diff)](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
-> **开发状态：v0.1.0 核心功能与 GitHub Action 已完成，PyPI 与 v0.1.0 Release 发布进行中（D12）。** 核心库与命令行已可用：配置校验与 CSV / TSV / XLSX 读取、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、归因引擎与全部 7 条规则、四格式报告层（终端摘要、Markdown、单文件 HTML、Excel 差异工作簿与 `diff-result.json`）、`compare` / `explain` / `init` 子命令与退出码 `0` / `1` / `2`、2 组独立对账示例、20 组可复算的合成基准，以及复合型 GitHub Action（对账 + Job Summary + 四件套 artifact + PR 评论，逐项见[路线图](#路线图)）。
-> 下文「快速开始」命令在源码安装（`pip install -e ".[dev]"`）后可直接运行；PyPI 安装命令将在 D12 发布完成后生效。
+> **开发状态：v0.1.0 已发布。** 核心库与命令行可用：配置校验与 CSV / TSV / XLSX 读取、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、归因引擎与全部 7 条规则、四格式报告层（终端摘要、Markdown、单文件 HTML、Excel 差异工作簿与 `diff-result.json`）、`compare` / `explain` / `init` 子命令与退出码 `0` / `1` / `2`、2 组独立对账示例、20 组可复算的合成基准，以及复合型 GitHub Action（对账 + Job Summary + 四件套 artifact + PR 评论，逐项见[路线图](#路线图)）。
+> 可通过 `pipx install recon-diff` 安装；发布记录见 [PyPI](https://pypi.org/project/recon-diff/) 与 [GitHub Release v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0)。
 
 > 两张报表差 16 万，多数时候不是系统坏了，而是口径不同。
 > `recon-diff` 读两份 CSV / Excel，按主键对齐差异行，自动比对时间窗口、过滤条件、去重键、币种、舍入这些候选归因，30 秒给出一份「差异在哪 16 万、因为什么」的报告。
@@ -24,7 +26,7 @@
 
 ## 安装
 
-需要 Python 3.11 或更新版本。v0.1.0 发布到 PyPI 后：
+需要 Python 3.11 或更新版本。推荐用 pipx（或 uv）安装到独立环境：
 
 ```shell
 pipx install recon-diff
@@ -37,7 +39,9 @@ recon-diff --version
 uv tool install recon-diff
 ```
 
-源码方式（当前开发阶段可用，Windows PowerShell）：
+也可以直接装进当前环境：`pip install recon-diff`；需要 fuzzy 主键匹配时安装 `pip install "recon-diff[fuzzy]"`。
+
+源码方式（Windows PowerShell）：
 
 ```powershell
 git clone https://github.com/emmy470/recon-diff.git
@@ -267,7 +271,7 @@ steps:
 
 ## 路线图
 
-**v0.1.0（功能与 Action 已完成，待 PyPI 与 Release 发布）**
+**v0.1.0（已发布）**
 
 - [x] 配置校验（pydantic 严格模式）与 CSV / TSV / XLSX 读取器（D2）
 - [x] 主键归一化（`trim` / `width` / `case` / `number`）与复合主键（D3）
@@ -279,7 +283,7 @@ steps:
 - [x] CLI `compare` / `explain` / `init` 接入与退出码 0 / 1 / 2（D9）
 - [x] 独立示例（2 组）、端到端测试与 README 完稿（D10）
 - [x] 复合型 GitHub Action、跨平台自测工作流与中文长文（D11）
-- [ ] PyPI 发布与 v0.1.0 GitHub Release（D12）
+- [x] PyPI 发布与 v0.1.0 GitHub Release（D12）
 
 **v0.2**：只读数据库适配（DuckDB 读 Parquet 起步）、大文件流式处理。
 
@@ -293,6 +297,8 @@ steps:
 - 示例一（GMV / 过滤 + 币种）：[examples/gmv-recon/README.md](examples/gmv-recon/README.md)
 - 示例二（订单 / 列名映射 + 粒度）：[examples/orders-recon/README.md](examples/orders-recon/README.md)
 - 合成对账基准：[examples/benchmarks/README.md](examples/benchmarks/README.md)
+- PyPI：[pypi.org/project/recon-diff](https://pypi.org/project/recon-diff/)
+- GitHub Release：[v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0)
 - 更新日志：[CHANGELOG.md](CHANGELOG.md)
 - GitHub Action 使用指南：[docs/github-action.md](docs/github-action.md)
 - 中文长文（两张报表为什么对不上）：[docs/articles/why-reports-disagree.zh.md](docs/articles/why-reports-disagree.zh.md)
