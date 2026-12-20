@@ -1,0 +1,15 @@
+id: case-20-dedup-triple-copies
+title: 去重键不一致升级版（右表 9 个主键各重复 2 行，共 3 行）
+anchor: false
+known_root_cause: 右表有 9 个 order_id 各出现 3 行（整行完全相同），左表各 1 行；右表多出的 2 份合计贡献 +10567.74，行级绝对差额 21135.48（9 行缺失 + 27 行新增）。
+expected_rule: dedup_key
+expected_rules:
+- dedup_key
+expected_exit_code: 1
+expected_total_delta: 10567.74
+expected_abs_delta: 21135.48
+expected_diff:
+  added: 27
+  removed: 9
+  changed: 0
+notes: 重复键的状态/渠道/小时最大占比均 <60%，用于区分 dedup_key 与 filter_membership。

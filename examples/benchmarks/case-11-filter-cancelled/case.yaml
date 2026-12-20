@@ -1,0 +1,14 @@
+id: case-11-filter-cancelled
+title: 取消单过滤差异（左表含 20 行 CANCELLED）
+anchor: false
+known_root_cause: 左侧导出包含 20 行 status=CANCELLED（渠道/小时分散），右侧按 status in ('PAID','SHIPPED') 过滤，20 行在右表缺失，合计差额 -3000.00。
+expected_rule: filter_membership
+expected_rules:
+- filter_membership
+expected_exit_code: 1
+expected_total_delta: -3000.0
+expected_abs_delta: 3000.0
+expected_diff:
+  added: 0
+  removed: 20
+  changed: 0

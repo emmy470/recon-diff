@@ -1,0 +1,14 @@
+id: case-09-rounding-small
+title: 舍入差异（25 行 0.01 / 0.02 级别差额，容差为 0）
+anchor: false
+known_root_cause: 两侧金额保留位数不同，25 行出现 0.01 或 0.02 的微小差额，净差额 -0.02、绝对差额 0.30；差异行在状态/渠道/小时上分散。
+expected_rule: rounding
+expected_rules:
+- rounding
+expected_exit_code: 1
+expected_total_delta: -0.02
+expected_abs_delta: 0.3
+expected_diff:
+  added: 0
+  removed: 0
+  changed: 25

@@ -1,0 +1,14 @@
+id: case-12-time-window-midnight
+title: 日切边界截断（右表缺失 8 行次日 00:01-00:12 订单）
+anchor: false
+known_root_cause: 右侧按 2026-11-02 日切截断，左表 8 行 created_at 落在 2026-11-02 00:01-00:12（均在日切边界 ±15 分钟内），合计差额 -2020.00。
+expected_rule: time_window
+expected_rules:
+- time_window
+expected_exit_code: 1
+expected_total_delta: -2020.0
+expected_abs_delta: 2020.0
+expected_diff:
+  added: 0
+  removed: 8
+  changed: 0

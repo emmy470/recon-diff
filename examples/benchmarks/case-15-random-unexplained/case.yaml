@@ -1,0 +1,14 @@
+id: case-15-random-unexplained
+title: 随机差异无明确归因（防误报：7 条规则均不应命中）
+anchor: false
+known_root_cause: 15 行右表新增、25 行右表缺失、20 行金额随机变更（单行 |差额| ≥ 5.00）；差异在状态/渠道/小时上分散（最大占比 <60%），无重复键、无粒度拆分、无币种/舍入/迟到特征，属于无法归因的残余差异。
+expected_rule: null
+expected_rules: []
+expected_exit_code: 1
+expected_total_delta: -11823.09
+expected_abs_delta: 29829.49
+expected_diff:
+  added: 15
+  removed: 25
+  changed: 20
+notes: 用于验证归因引擎不会把随机差异硬凑成候选归因；expected_rules 为空。
