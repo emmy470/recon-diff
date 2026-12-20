@@ -1,0 +1,14 @@
+id: case-01-refund-filter
+title: 退款行过滤差异（左表含 37 行 REFUNDED）
+anchor: true
+known_root_cause: 左侧 BI 导出包含 37 行 status=REFUNDED，右侧数仓已按 status in ('PAID','SHIPPED') 过滤，37 行在右表缺失，合计差额 -12880.00；退款行在时间与渠道上分散，仅状态值集中。
+expected_rule: filter_membership
+expected_rules:
+- filter_membership
+expected_exit_code: 1
+expected_total_delta: -12880.0
+expected_abs_delta: 12880.0
+expected_diff:
+  added: 0
+  removed: 37
+  changed: 0

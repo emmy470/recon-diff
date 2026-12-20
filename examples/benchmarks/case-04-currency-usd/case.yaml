@@ -1,0 +1,15 @@
+id: case-04-currency-usd
+title: 币种不一致（3 行 USD，按 7.1 折算后差额消失）
+anchor: true
+known_root_cause: 3 行左表为 CNY（710.00 / 1420.00 / 355.00），右表为 USD（100.00 / 200.00 / 50.00），按 USD→CNY 汇率 7.1 折算后金额完全一致；未折算差额
+  -2135.00。
+expected_rule: currency
+expected_rules:
+- currency
+expected_exit_code: 1
+expected_total_delta: -2135.0
+expected_abs_delta: 2135.0
+expected_diff:
+  added: 0
+  removed: 0
+  changed: 3
