@@ -30,5 +30,10 @@
   `diff-result.json` 校验读取）；HTML 单文件、样式内联、无脚本、零外链；Excel 含「概览」「归因」「残差」
   「差异明细」（按新增 / 缺失 / 变更分色高亮）与「变更列」工作表，并防护公式注入；`diff-result.json`
   含 `schema_version`、`diff_result`、`explain_context`、`attribution`（未归因时为 `null`）。
+- D9 CLI 接入：`cli.py` 接入 `compare` / `explain` / `init` 与退出码（`0` 无差异 / `1` 存在差异 /
+  `2` 配置或输入错误，统一中文错误提示）；`compare` 支持 `--key` / `--value` / 容差 /
+  `--null-equal|--no-null-equal` / `--trim` / `--ignore-case` / `--normalize-width` / `--key-mode` /
+  `--format text|md|json` / `--out DIR` / `--no-explain`；`explain` 读取 `diff-result.json` 并可用
+  `--config` 覆盖归因参数；`init` 生成带注释模板并支持 `--force` 覆盖。
 
 [Unreleased]: https://github.com/emmy470/recon-diff/commits/main

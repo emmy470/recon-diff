@@ -15,8 +15,8 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
-> **Status: v0.1.0 in development.** The core library is implemented: config validation and CSV / TSV / XLSX readers, key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, the attribution engine with all 7 rules, and 20 reproducible synthetic reconciliation benchmarks (see the [Roadmap](#roadmap) for item-by-item status).
-> `recon-diff --help` and `--version` work today. The four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`) is implemented (D8) and available through `recon_diff.report` / `recon_diff.io.writers`. The `compare` / `explain` / `init` subcommands are not wired to the library yet (they currently exit with code `2`; planned for D9). **Command examples below show the target v0.1 interface**; real outputs will be filled in once the subcommands land.
+> **Status: v0.1.0 in development.** The core library and CLI are usable: config validation and CSV / TSV / XLSX readers, key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, the attribution engine with all 7 rules, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` subcommands with exit codes `0` / `1` / `2`, and 20 reproducible synthetic reconciliation benchmarks (see the [Roadmap](#roadmap)).
+> The Quick start commands below run as shown after a source install (`pip install -e ".[dev]"`); standalone examples and the final README pass land in D10.
 
 > Two reports differ by 160k, and most of the time the system is not broken — the definitions are.
 > `recon-diff` reads two CSV / Excel exports, aligns rows by key, and checks candidate explanations such as time windows, filter conditions, duplicate keys, currency, and rounding. In 30 seconds you get a report of where the 160k went and why.
@@ -52,7 +52,7 @@ Fuzzy key matching depends on `rapidfuzz`, which is included in `[dev]`; at runt
 
 ## Quick start
 
-> Target v0.1 usage: the `init` / `compare` / `explain` subcommands are being wired in D9. Running them today reports that they are not wired yet and exits with code `2`.
+> The commands below run as shown (Windows PowerShell uses a backtick `` ` `` for line continuation; on macOS / Linux use `\`).
 
 ```powershell
 # 1) Generate a commented reconciliation config template (declare definitions in YAML)
@@ -77,7 +77,7 @@ Expected result for `case-01`: 37 `REFUNDED` orders exist on the left and are mi
 | `1` | Differences found (usable as a CI gate) |
 | `2` | Configuration or input error (config file, arguments, CSV / TSV / XLSX reading, etc.) |
 
-The `recon_diff` Python package is usable today: `recon_diff.config.load_config` loads and validates configuration, `recon_diff.compare.run_compare` aligns and diffs the two tables, `recon_diff.explain.explain_run` runs attribution, and `recon_diff.report.build_report` + `recon_diff.io.writers.write_reports` write the four report artifacts.
+All three subcommands are wired to the library: `compare` reconciles and attributes (and writes the four artifacts with `--out DIR`), `explain` re-runs attribution on an existing `diff-result.json`, and `init` generates the commented config template; configuration or input errors print a Chinese message and exit with code `2`. The Python API is available too: `recon_diff.config.load_config`, `recon_diff.compare.run_compare`, `recon_diff.explain.explain_run`, `recon_diff.report.build_report`, and `recon_diff.io.writers.write_reports`.
 
 ## What it solves
 
@@ -95,7 +95,7 @@ The `recon_diff` Python package is usable today: `recon_diff.config.load_config`
 | `recon-diff explain` | Re-run attribution on an existing `diff-result.json` with a different config | `--diff-result FILE` `--config FILE` `--format text\|md\|json` `--out DIR` |
 | `recon-diff init` | Generate a `recon-diff.yaml` config template | `--output FILE` (default `recon-diff.yaml`) `--force` |
 
-`recon-diff --help` already lists these options; the subcommand logic lands in D9, and option defaults will follow that implementation.
+`--format` only affects standard output (`text` terminal summary, `md` Markdown, `json` the complete `diff-result.json`-shaped payload), while `--out DIR` always writes the four files. `--null-equal` / `--no-null-equal` keep the config or default when omitted and override it when passed explicitly.
 
 ## Attribution rules
 
@@ -183,7 +183,7 @@ Unknown fields are rejected at every level: a misspelled field name fails with t
 
 ## Outputs and reports
 
-Outputs of `compare --out DIR` (implemented in D8 via `recon_diff.io.writers.write_reports(out_dir, view)`; one `ReportView` rendered four ways):
+`compare --out DIR` and `explain --out DIR` write four artifacts (implemented in D8, wired to the CLI in D9 via `recon_diff.io.writers.write_reports(out_dir, view)`; one `ReportView` rendered four ways):
 
 | File | Content |
 |---|---|
@@ -207,7 +207,7 @@ Current progress: all 20 benchmark attribution checks pass (20/20) and all 7 rul
 ## CI integration
 
 ```yaml
-# Planned (D11 delivers action.yml and copy-paste workflow snippets)
+# Usable today (D11 will deliver action.yml and copy-paste workflow snippets)
 - name: Reconcile reports
   run: recon-diff compare --left left.csv --right right.csv --config recon-diff.yaml --out out
 ```
@@ -256,7 +256,7 @@ Current progress: all 20 benchmark attribution checks pass (20/20) and all 7 rul
 - [x] Attribution engine with the `filter_membership` and `time_window` rules (D6)
 - [x] Remaining 5 attribution rules (`currency`, `dedup_key`, `grain`, `rounding`, `late_arrival`) and 20/20 benchmark attribution hits (D7)
 - [x] Four report formats: `report.md`, `report.html`, `diff.xlsx`, `diff-result.json` (D8)
-- [ ] CLI `compare` / `explain` / `init` wiring and exit codes 0 / 1 / 2 (D9)
+- [x] CLI `compare` / `explain` / `init` wiring and exit codes 0 / 1 / 2 (D9)
 - [ ] End-to-end examples, final README pass, and demo assets (D10)
 - [ ] GitHub Action and v0.1.0 release (D11–D12, confirmed separately before publishing)
 

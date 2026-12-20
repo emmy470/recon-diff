@@ -1,14 +1,24 @@
+"""recon-diff 命令行入口：compare / explain / init。"""
+
 from __future__ import annotations
 
 import contextlib
+import json
 import sys
 from pathlib import Path
 from typing import Annotated, NoReturn
 
 import typer
 from rich.console import Console
+from rich.text import Text
 
 from recon_diff import __version__
+from recon_diff.compare import run_compare
+from recon_diff.config import apply_config_to_context, load_config, resolve_compare_options
+from recon_diff.errors import ConfigError, ReconError
+from recon_diff.explain import explain_diff, explain_run
+from recon_diff.io.writers import build_result_payload, load_diff_result_json, write_reports
+from recon_diff.report import ReportView, build_report, render_console, render_markdown
 
 app = typer.Typer(
     name="recon-diff",
@@ -16,6 +26,9 @@ app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
 )
+
+FORMATS: tuple[str, ...] = ("text", "md", "json")
+TEMPLATE_PATH = Path(__file__).resolve().parent / "templates" / "recon-diff.yaml.tpl"
 
 
 def _version_callback(value: bool) -> None:
@@ -40,13 +53,6 @@ def _callback(
     """报表对账与差异归因命令行。"""
 
 
-def _pending(command: str) -> NoReturn:
-    _err_console().print(
-        f"[red]错误[/red]：`{command}` 将在后续开发步骤接入（当前为 D1 仓库骨架）。"
-    )
-    raise typer.Exit(code=2)
-
-
 def _err_console() -> Console:
     # 非终端（管道 / 测试捕获）下禁用 rich 的 legacy Windows 控制台写入路径，避免 cp1252 等窄编码报错
     stream = sys.stderr
@@ -54,6 +60,58 @@ def _err_console() -> Console:
     if is_tty:
         return Console(stderr=True)
     return Console(stderr=True, legacy_windows=False, force_terminal=False, color_system=None)
+
+
+def _out_console() -> Console:
+    stream = sys.stdout
+    is_tty = bool(getattr(stream, "isatty", lambda: False)())
+    if is_tty:
+        return Console()
+    return Console(legacy_windows=False, force_terminal=False, color_system=None)
+
+
+def _fail(error: ReconError) -> NoReturn:
+    _err_console().print(Text(f"错误：{error}", style="red"), soft_wrap=True)
+    raise typer.Exit(code=error.exit_code)
+
+
+def _normalize_format(fmt: str) -> str:
+    value = fmt.strip().lower()
+    if value not in FORMATS:
+        raise ConfigError(f"--format 只能是 {' / '.join(FORMATS)}，收到: {fmt}")
+    return value
+
+
+def _split_columns(raw: str, *, option: str) -> list[str]:
+    columns = [item.strip() for item in raw.split(",") if item.strip()]
+    if not columns:
+        raise ConfigError(f"{option} 不能为空（多个列用逗号分隔）")
+    return columns
+
+
+def _emit_report(view: ReportView, fmt: str) -> None:
+    """按 --format 把报告视图输出到标准输出（text / md / json）。"""
+    if fmt == "text":
+        render_console(view, console=_out_console())
+    elif fmt == "md":
+        typer.echo(render_markdown(view), nl=False)
+    else:
+        payload = build_result_payload(view.result, view.context, view.attribution)
+        typer.echo(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+
+
+def _announce_outputs(out_dir: Path) -> None:
+    typer.echo(
+        f"已写出报告：{out_dir}（report.md / report.html / diff.xlsx / diff-result.json）",
+        err=True,
+    )
+
+
+def _read_template() -> str:
+    try:
+        return TEMPLATE_PATH.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ConfigError(f"无法读取内置配置模板: {exc}", path=str(TEMPLATE_PATH)) from exc
 
 
 @app.command()
@@ -77,8 +135,12 @@ def compare(
         float | None, typer.Option("--rel-tolerance", help="相对容差，例如 0.001。")
     ] = None,
     null_equal: Annotated[
-        bool, typer.Option("--null-equal", help="两侧均为空值时视为相等。")
-    ] = False,
+        bool | None,
+        typer.Option(
+            "--null-equal/--no-null-equal",
+            help="两侧均为空值时视为相等（--no-null-equal 强制视为不同）；不传则沿用配置。",
+        ),
+    ] = None,
     key_mode: Annotated[
         str | None, typer.Option("--key-mode", help="主键匹配模式：exact 或 fuzzy。")
     ] = None,
@@ -101,7 +163,47 @@ def compare(
     ] = False,
 ) -> None:
     """对账两份报表：按主键对齐、比较差异并给出归因。"""
-    _pending("compare")
+    exit_code = 0
+    try:
+        fmt_value = _normalize_format(fmt)
+        config_model = load_config(config) if config is not None else None
+        key_columns = _split_columns(key, option="--key") if key is not None else None
+        value_columns = _split_columns(value, option="--value") if value is not None else None
+        normalize_add = [
+            name
+            for name, enabled in (
+                ("trim", trim),
+                ("case", ignore_case),
+                ("width", normalize_width),
+            )
+            if enabled
+        ]
+        options = resolve_compare_options(
+            config_model,
+            left=left,
+            right=right,
+            key=key_columns,
+            value=value_columns,
+            abs_tolerance=abs_tolerance,
+            rel_tolerance=rel_tolerance,
+            null_equal=null_equal,
+            key_mode=key_mode,
+            normalize_add=normalize_add,
+            no_explain=no_explain,
+        )
+        run = run_compare(options)
+        attribution = explain_run(run) if options.explain_enabled else None
+        view = build_report(run.result, attribution, run.context)
+        if out is not None:
+            write_reports(out, view)
+            _announce_outputs(out)
+        _emit_report(view, fmt_value)
+        exit_code = 1 if run.result.has_differences else 0
+    except ReconError as exc:
+        _fail(exc)
+    except OSError as exc:
+        _fail(ReconError(f"文件读写失败: {exc}"))
+    raise typer.Exit(code=exit_code)
 
 
 @app.command()
@@ -113,10 +215,34 @@ def explain(
         Path | None, typer.Option("--config", help="对账配置 YAML（覆盖归因参数）。")
     ] = None,
     fmt: Annotated[str, typer.Option("--format", help="标准输出格式：text / md / json。")] = "text",
-    out: Annotated[Path | None, typer.Option("--out", help="输出目录：写出归因报告文件。")] = None,
+    out: Annotated[
+        Path | None,
+        typer.Option(
+            "--out",
+            help="输出目录：写出 report.md / report.html / diff.xlsx / diff-result.json（含新归因结果）。",
+        ),
+    ] = None,
 ) -> None:
     """对已有差异结果重新归因。"""
-    _pending("explain")
+    exit_code = 0
+    try:
+        fmt_value = _normalize_format(fmt)
+        stored = load_diff_result_json(diff_result)
+        context = stored.context
+        if config is not None:
+            context = apply_config_to_context(context, load_config(config))
+        attribution = explain_diff(stored.result, context)
+        view = build_report(stored.result, attribution, context)
+        if out is not None:
+            write_reports(out, view)
+            _announce_outputs(out)
+        _emit_report(view, fmt_value)
+        exit_code = 1 if stored.result.has_differences else 0
+    except ReconError as exc:
+        _fail(exc)
+    except OSError as exc:
+        _fail(ReconError(f"文件读写失败: {exc}"))
+    raise typer.Exit(code=exit_code)
 
 
 @app.command()
@@ -127,7 +253,23 @@ def init(
     force: Annotated[bool, typer.Option("--force", help="目标文件已存在时覆盖。")] = False,
 ) -> None:
     """生成 recon-diff.yaml 配置模板。"""
-    _pending("init")
+    try:
+        target = Path(output)
+        if target.is_dir():
+            raise ConfigError(f"目标路径是目录: {target}")
+        if target.exists() and not force:
+            raise ConfigError(f"目标文件已存在: {target}（如需覆盖请加 --force）")
+        template = _read_template()
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(template, encoding="utf-8", newline="\n")
+        except OSError as exc:
+            raise ConfigError(f"无法写入配置模板: {exc}", path=str(target)) from exc
+        typer.echo(f"已生成配置模板：{target}")
+    except ReconError as exc:
+        _fail(exc)
+    except OSError as exc:
+        _fail(ReconError(f"文件读写失败: {exc}"))
 
 
 def main() -> None:
