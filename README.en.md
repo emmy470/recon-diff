@@ -15,8 +15,8 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
-> **Status: v0.1.0 core features implemented; GitHub Action and release pending.** The core library and CLI are usable: config validation and CSV / TSV / XLSX readers, key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, the attribution engine with all 7 rules, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` subcommands with exit codes `0` / `1` / `2`, 2 standalone reconciliation examples, and 20 reproducible synthetic benchmarks (see the [Roadmap](#roadmap)).
-> The Quick start commands below run as shown after a source install (`pip install -e ".[dev]"`); the D11 GitHub Action and D12 PyPI / Release publishing will be confirmed separately before execution.
+> **Status: v0.1.0 features and the GitHub Action are complete; PyPI and the v0.1.0 release are in progress (D12).** The core library and CLI are usable: config validation and CSV / TSV / XLSX readers, key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, the attribution engine with all 7 rules, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` subcommands with exit codes `0` / `1` / `2`, 2 standalone reconciliation examples, 20 reproducible synthetic benchmarks, and a composite GitHub Action (reconcile + job summary + four-file artifact + PR comment; see the [Roadmap](#roadmap)).
+> The Quick start commands below run as shown after a source install (`pip install -e ".[dev]"`); the PyPI install commands take effect once D12 publishing completes.
 
 > Two reports differ by 160k, and most of the time the system is not broken — the definitions are.
 > `recon-diff` reads two CSV / Excel exports, aligns rows by key, and checks candidate explanations such as time windows, filter conditions, duplicate keys, currency, and rounding. In 30 seconds you get a report of where the 160k went and why.
@@ -212,14 +212,28 @@ Current progress: all 20 benchmark attribution checks pass (20/20) and all 7 rul
 
 ## CI integration
 
+The repository ships a composite GitHub Action (see [docs/github-action.md](docs/github-action.md), Simplified Chinese, for the full input/output reference, permissions, and security boundary):
+
 ```yaml
-# Core reconciliation step (D11 will deliver a reusable action.yml and copy-paste workflow snippets)
-- name: Reconcile reports
-  run: recon-diff compare --left left.csv --right right.csv --config recon-diff.yaml --out out
+permissions:
+  contents: read
+  pull-requests: write   # only needed when comment: true
+
+steps:
+  - uses: actions/checkout@v4
+  - id: recon
+    uses: emmy470/recon-diff@v0.1.0
+    with:
+      left: exports/bi_orders.csv
+      right: exports/ads_orders.csv
+      config: recon-diff.yaml
+      comment: true
+      fail_on: difference
 ```
 
-- Differences exit with code `1`, so the command works as a CI gate directly; `--out out` provides the report artifacts to upload.
-- This repository's CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)): `lint` (`ruff check` / `ruff format --check` / `mypy src`), `test` (Ubuntu / Windows × Python 3.11 / 3.12, unit tests + coverage ≥ 85%, slow performance test, CLI smoke), and `package` (build sdist / wheel, install into a clean venv, verify `recon-diff --version` / `--help`).
+- The Action runs `recon-diff compare`, writes the four-file report bundle, appends the Markdown report to the job summary, uploads an artifact by default, and creates or updates one same-repository pull-request comment marked with `<!-- recon-diff-report -->`; with `fail_on: never`, differences do not fail the step while the `has_differences` output stays `true`.
+- You can also run the CLI directly in CI: `recon-diff compare --left left.csv --right right.csv --config recon-diff.yaml --out out`; differences exit with code `1`, so the command works as a gate directly.
+- This repository's CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)): `lint` (`ruff check` / `ruff format --check` / `mypy src`), `test` (Ubuntu / Windows × Python 3.11 / 3.12, unit tests + coverage ≥ 85%, slow performance test, CLI smoke), and `package` (build sdist / wheel, install into a clean venv, verify `recon-diff --version` / `--help`); the Action self-test ([.github/workflows/action-self-test.yml](.github/workflows/action-self-test.yml)) covers Ubuntu / Windows / macOS smoke runs, both expected-difference modes, and pull-request comments.
 
 ## Who uses it
 
@@ -253,7 +267,7 @@ Current progress: all 20 benchmark attribution checks pass (20/20) and all 7 rul
 
 ## Roadmap
 
-**v0.1.0 (core features implemented, release pending)**
+**v0.1.0 (features and Action complete; PyPI and release pending)**
 
 - [x] Config validation (strict pydantic models) and CSV / TSV / XLSX readers (D2)
 - [x] Key normalization (`trim` / `width` / `case` / `number`) and composite keys (D3)
@@ -264,7 +278,8 @@ Current progress: all 20 benchmark attribution checks pass (20/20) and all 7 rul
 - [x] Four report formats: `report.md`, `report.html`, `diff.xlsx`, `diff-result.json` (D8)
 - [x] CLI `compare` / `explain` / `init` wiring and exit codes 0 / 1 / 2 (D9)
 - [x] Standalone examples (2), end-to-end tests, and final README pass (D10)
-- [ ] GitHub Action and v0.1.0 release (D11–D12, confirmed separately before publishing)
+- [x] Composite GitHub Action, cross-platform self-test workflow, and Chinese long-form article (D11)
+- [ ] PyPI publishing and the v0.1.0 GitHub Release (D12)
 
 **v0.2**: read-only database adapters (DuckDB over Parquet first) and streaming for large files.
 
@@ -279,6 +294,8 @@ Current progress: all 20 benchmark attribution checks pass (20/20) and all 7 rul
 - Example 2 (orders / column mapping + grain): [examples/orders-recon/README.md](examples/orders-recon/README.md) (Simplified Chinese)
 - Synthetic benchmarks: [examples/benchmarks/README.md](examples/benchmarks/README.md) (Simplified Chinese)
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
+- GitHub Action guide: [docs/github-action.md](docs/github-action.md) (Simplified Chinese)
+- Chinese long-form article (why two reports disagree): [docs/articles/why-reports-disagree.zh.md](docs/articles/why-reports-disagree.zh.md) (Simplified Chinese)
 - Chinese README: [README.md](README.md)
 
 Detailed guides are currently available in Simplified Chinese.

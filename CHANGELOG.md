@@ -42,5 +42,15 @@
   大文件慢测），覆盖一致 / 值不同 / 行数不同 / 主键重复 / 粒度 / 列名不同 / GBK 编码 / 空表 /
   四格式报告 / 退出码 0·1·2 / `explain` 重归因 / `init` 模板与两组示例，并通过 CLI 跑通 20 组基准；
   中英文 README 完稿（快速开始、示例章节、路线图 D10 完成）。
+- D11 GitHub Action 与中文长文：新增复合型 `action.yml`（`actions/setup-python@v5`、安装本包
+  `[fuzzy]`、`scripts/github_action.py`、`actions/upload-artifact@v4`），输入 `left` / `right` /
+  `config` / `key` / `value` / `out_dir` / `comment` / `fail_on` / `upload_artifacts` /
+  `artifact_name` / `python_version`，输出 `exit_code` / `has_differences` / `report_path` /
+  `out_dir`；Job Summary（按 UTF-8 字节截断）、四件套 artifact、PR 评论按
+  `<!-- recon-diff-report -->` 标记创建或更新、`fail_on: never` 只把差异退出码 `1` 折算为 `0`、
+  对账子进程剔除 `GITHUB_TOKEN` 与 Actions 运行时令牌；新增
+  `.github/workflows/action-self-test.yml`（Ubuntu / Windows / macOS 一致样例冒烟、`gmv-recon`
+  预期差异双模式、同仓库 PR 评论断言）、`docs/github-action.md`、中文长文
+  `docs/articles/why-reports-disagree.zh.md` 与 `tests/test_github_action.py`；sdist 纳入 `action.yml`。
 
 [Unreleased]: https://github.com/emmy470/recon-diff/commits/main
