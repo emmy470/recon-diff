@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -7,8 +8,6 @@ import typer
 from rich.console import Console
 
 from recon_diff import __version__
-
-err_console = Console(stderr=True)
 
 app = typer.Typer(
     name="recon-diff",
@@ -41,8 +40,19 @@ def _callback(
 
 
 def _pending(command: str) -> NoReturn:
-    err_console.print(f"[red]错误[/red]：`{command}` 将在后续开发步骤接入（当前为 D1 仓库骨架）。")
+    _err_console().print(
+        f"[red]错误[/red]：`{command}` 将在后续开发步骤接入（当前为 D1 仓库骨架）。"
+    )
     raise typer.Exit(code=2)
+
+
+def _err_console() -> Console:
+    # 非终端（管道 / 测试捕获）下禁用 rich 的 legacy Windows 控制台写入路径，避免 cp1252 等窄编码报错
+    stream = sys.stderr
+    is_tty = bool(getattr(stream, "isatty", lambda: False)())
+    if is_tty:
+        return Console(stderr=True)
+    return Console(stderr=True, legacy_windows=False, force_terminal=False, color_system=None)
 
 
 @app.command()
@@ -120,4 +130,11 @@ def init(
 
 
 def main() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
     app()
