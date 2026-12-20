@@ -12,13 +12,12 @@
 **两张报表数字对不上时，按主键对齐差异行，用 7 条候选归因规则给出「差在哪、为什么差」，输出可复核的本地报告。**
 
 [![CI](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml?query=branch%3Amain)
-[![PyPI](https://img.shields.io/pypi/v/recon-diff.svg)](https://pypi.org/project/recon-diff/)
 [![Release](https://img.shields.io/github/v/release/emmy470/recon-diff)](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
-> **开发状态：v0.1.0 已发布。** 核心库与命令行可用：配置校验与 CSV / TSV / XLSX 读取、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、归因引擎与全部 7 条规则、四格式报告层（终端摘要、Markdown、单文件 HTML、Excel 差异工作簿与 `diff-result.json`）、`compare` / `explain` / `init` 子命令与退出码 `0` / `1` / `2`、2 组独立对账示例、20 组可复算的合成基准，以及复合型 GitHub Action（对账 + Job Summary + 四件套 artifact + PR 评论，逐项见[路线图](#路线图)）。
-> 可通过 `pipx install recon-diff` 安装；发布记录见 [PyPI](https://pypi.org/project/recon-diff/) 与 [GitHub Release v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0)。
+> **开发状态：v0.1.0 已创建 GitHub Release（附 sdist / wheel），PyPI 发布待完成（Trusted Publisher 配置中）。** 核心库与命令行可用：配置校验与 CSV / TSV / XLSX 读取、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、归因引擎与全部 7 条规则、四格式报告层（终端摘要、Markdown、单文件 HTML、Excel 差异工作簿与 `diff-result.json`）、`compare` / `explain` / `init` 子命令与退出码 `0` / `1` / `2`、2 组独立对账示例、20 组可复算的合成基准，以及复合型 GitHub Action（对账 + Job Summary + 四件套 artifact + PR 评论，逐项见[路线图](#路线图)）。
+> PyPI 发布完成后可用 `pipx install recon-diff` 安装（[PyPI 项目页](https://pypi.org/project/recon-diff/)）；当前可直接下载 [GitHub Release v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0) 附件中的 wheel 本地安装（见「安装」）。
 
 > 两张报表差 16 万，多数时候不是系统坏了，而是口径不同。
 > `recon-diff` 读两份 CSV / Excel，按主键对齐差异行，自动比对时间窗口、过滤条件、去重键、币种、舍入这些候选归因，30 秒给出一份「差异在哪 16 万、因为什么」的报告。
@@ -26,14 +25,21 @@
 
 ## 安装
 
-需要 Python 3.11 或更新版本。推荐用 pipx（或 uv）安装到独立环境：
+需要 Python 3.11 或更新版本。PyPI 发布完成后推荐用 pipx（或 uv）安装到独立环境：
 
 ```shell
 pipx install recon-diff
 recon-diff --version
 ```
 
-也可以用 uv：
+在 PyPI 发布前，可直接从 [v0.1.0 Release](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0) 下载 `recon_diff-0.1.0-py3-none-any.whl` 后本地安装（已实测）：
+
+```shell
+pipx install ./recon_diff-0.1.0-py3-none-any.whl
+recon-diff --version
+```
+
+PyPI 发布完成后也可以用 uv：
 
 ```shell
 uv tool install recon-diff
@@ -271,7 +277,7 @@ steps:
 
 ## 路线图
 
-**v0.1.0（已发布）**
+**v0.1.0（GitHub Release 已发布，PyPI 待配置 Trusted Publisher）**
 
 - [x] 配置校验（pydantic 严格模式）与 CSV / TSV / XLSX 读取器（D2）
 - [x] 主键归一化（`trim` / `width` / `case` / `number`）与复合主键（D3）
@@ -283,7 +289,8 @@ steps:
 - [x] CLI `compare` / `explain` / `init` 接入与退出码 0 / 1 / 2（D9）
 - [x] 独立示例（2 组）、端到端测试与 README 完稿（D10）
 - [x] 复合型 GitHub Action、跨平台自测工作流与中文长文（D11）
-- [x] PyPI 发布与 v0.1.0 GitHub Release（D12）
+- [x] v0.1.0 tag、GitHub Release 与 `publish-pypi` 工作流，Release 附件已上传（D12）
+- [ ] PyPI 首发（D12 余项，待 PyPI 侧配置 Trusted Publisher 后重跑 `publish-pypi`）
 
 **v0.2**：只读数据库适配（DuckDB 读 Parquet 起步）、大文件流式处理。
 

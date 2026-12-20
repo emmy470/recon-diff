@@ -58,8 +58,8 @@
   `workflow_dispatch`），校验标签 `v<version>` 与 `pyproject.toml` 版本一致，构建并在干净 venv
   安装校验 sdist / wheel，通过 PyPI Trusted Publishing（`pypi` environment、`id-token: write`）
   发布，再把两个发行文件上传到对应 GitHub Release；新增 `tests/test_publish_workflow.py` 覆盖
-  触发条件、构建校验、可信发布、Release 附件与版本元数据一致性；中英文 README 定稿为
-  v0.1.0 已发布并补齐 PyPI / Release / Action / 中文长文入口。
+  触发条件、构建校验、可信发布、Release 附件与版本元数据一致性；中英文 README 更新
+  v0.1.0 发布状态并补齐 PyPI / Release / Action / 中文长文入口（PyPI 首发待 Trusted Publisher 配置）。
 
 [Unreleased]: https://github.com/emmy470/recon-diff/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/emmy470/recon-diff/releases/tag/v0.1.0
