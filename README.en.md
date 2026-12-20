@@ -12,13 +12,12 @@
 **When two reports disagree, align them by key, explain what differs and why with 7 candidate attribution rules, and produce audit-ready reports locally.**
 
 [![CI](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml?query=branch%3Amain)
-[![PyPI](https://img.shields.io/pypi/v/recon-diff.svg)](https://pypi.org/project/recon-diff/)
 [![Release](https://img.shields.io/github/v/release/emmy470/recon-diff)](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
-> **Status: v0.1.0 is published.** The core library and CLI are available: config validation and CSV / TSV / XLSX readers, key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, the attribution engine with all 7 rules, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` subcommands with exit codes `0` / `1` / `2`, 2 standalone reconciliation examples, 20 reproducible synthetic benchmarks, and a composite GitHub Action (reconcile + job summary + four-file artifact + PR comment; see the [Roadmap](#roadmap)).
-> Install with `pipx install recon-diff`; release records: [PyPI](https://pypi.org/project/recon-diff/) and [GitHub Release v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0).
+> **Status: the v0.1.0 GitHub Release is published with sdist / wheel assets; PyPI publishing is pending Trusted Publisher configuration.** The core library and CLI are available: config validation and CSV / TSV / XLSX readers, key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, the attribution engine with all 7 rules, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` subcommands with exit codes `0` / `1` / `2`, 2 standalone reconciliation examples, 20 reproducible synthetic benchmarks, and a composite GitHub Action (reconcile + job summary + four-file artifact + PR comment; see the [Roadmap](#roadmap)).
+> Once PyPI publishing completes, install with `pipx install recon-diff` ([PyPI project page](https://pypi.org/project/recon-diff/)); until then, download the wheel from [GitHub Release v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0) and install it locally (see Install).
 
 > Two reports differ by 160k, and most of the time the system is not broken — the definitions are.
 > `recon-diff` reads two CSV / Excel exports, aligns rows by key, and checks candidate explanations such as time windows, filter conditions, duplicate keys, currency, and rounding. In 30 seconds you get a report of where the 160k went and why.
@@ -26,14 +25,21 @@
 
 ## Install
 
-Requires Python 3.11 or newer. Install into an isolated environment with pipx (recommended) or uv:
+Requires Python 3.11 or newer. Once published to PyPI, install into an isolated environment with pipx (recommended) or uv:
 
 ```shell
 pipx install recon-diff
 recon-diff --version
 ```
 
-Or with uv:
+Before PyPI publishing completes, download `recon_diff-0.1.0-py3-none-any.whl` from the [v0.1.0 Release](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0) and install it locally (verified):
+
+```shell
+pipx install ./recon_diff-0.1.0-py3-none-any.whl
+recon-diff --version
+```
+
+Once PyPI publishing completes, you can also use uv:
 
 ```shell
 uv tool install recon-diff
@@ -271,7 +277,7 @@ steps:
 
 ## Roadmap
 
-**v0.1.0 (released)**
+**v0.1.0 (GitHub Release published; PyPI pending Trusted Publisher)**
 
 - [x] Config validation (strict pydantic models) and CSV / TSV / XLSX readers (D2)
 - [x] Key normalization (`trim` / `width` / `case` / `number`) and composite keys (D3)
@@ -283,7 +289,8 @@ steps:
 - [x] CLI `compare` / `explain` / `init` wiring and exit codes 0 / 1 / 2 (D9)
 - [x] Standalone examples (2), end-to-end tests, and final README pass (D10)
 - [x] Composite GitHub Action, cross-platform self-test workflow, and Chinese long-form article (D11)
-- [x] PyPI publishing and the v0.1.0 GitHub Release (D12)
+- [x] v0.1.0 tag, GitHub Release, and the `publish-pypi` workflow with release assets uploaded (D12)
+- [ ] First PyPI publication (remaining D12 item; re-run `publish-pypi` after configuring the Trusted Publisher on PyPI)
 
 **v0.2**: read-only database adapters (DuckDB over Parquet first) and streaming for large files.
 

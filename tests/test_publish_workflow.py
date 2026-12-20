@@ -118,15 +118,18 @@ def test_release_metadata_is_in_sync() -> None:
     )
 
 
-def test_readmes_advertise_published_install_and_action_version() -> None:
+def test_readmes_document_release_status_and_action_version() -> None:
     zh = (ROOT / "README.md").read_text(encoding="utf-8")
     en = (ROOT / "README.en.md").read_text(encoding="utf-8")
 
-    assert "v0.1.0 已发布" in zh
-    assert "v0.1.0 is published" in en
+    assert "GitHub Release" in zh
+    assert "PyPI 发布待完成" in zh
+    assert "GitHub Release" in en
+    assert "PyPI publishing is pending" in en
     for text in (zh, en):
         assert "pipx install recon-diff" in text
         assert "pip install recon-diff" in text
+        assert "pipx install ./recon_diff-0.1.0-py3-none-any.whl" in text
         assert "uses: emmy470/recon-diff@v0.1.0" in text
         assert "https://pypi.org/project/recon-diff/" in text
         assert "https://github.com/emmy470/recon-diff/releases/tag/v0.1.0" in text
