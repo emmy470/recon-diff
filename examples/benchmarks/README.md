@@ -2,6 +2,9 @@
 
 > 全部数据由 `scripts/generate_benchmarks.py` 程序合成，是虚拟订单，不含任何企业真实数据。
 > 每个 case 目录包含 `left.csv`、`right.csv`、`config.yaml` 与 `case.yaml`（已知根因与期望结果）。
+>
+> 另有两组独立的业务示例：[GMV 对账（过滤 + 币种）](../gmv-recon/README.md) 与
+> [订单粒度对账（列名映射 + 粒度）](../orders-recon/README.md)。
 
 运行单个用例：
 
