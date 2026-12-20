@@ -1,0 +1,279 @@
+<p align="right">
+  <a href="https://github.com/emmy470/recon-diff/blob/main/README.md">简体中文</a> |
+  <a href="https://github.com/emmy470/recon-diff/blob/main/README.en.md">English</a>
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/emmy470/recon-diff/main/assets/logo.svg" width="112" alt="recon-diff logo">
+</p>
+
+# recon-diff · report reconciliation and diff attribution
+
+**When two reports disagree, align them by key, explain what differs and why with 7 candidate attribution rules, and produce audit-ready reports locally.**
+
+[![CI](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml?query=branch%3Amain)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
+[![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
+
+> **Status: v0.1.0 in development.** The core library is implemented: config validation and CSV / TSV / XLSX readers, key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, the attribution engine with 2 rules, and 20 reproducible synthetic reconciliation benchmarks (see the [Roadmap](#roadmap) for item-by-item status).
+> `recon-diff --help` and `--version` work today. The `compare` / `explain` / `init` subcommands are not wired to the library yet (they currently exit with code `2`; planned for D9), and the four report formats are planned for D8. **Command examples below show the target v0.1 interface**; real outputs will be filled in once the subcommands land.
+
+> Two reports differ by 160k, and most of the time the system is not broken — the definitions are.
+> `recon-diff` reads two CSV / Excel exports, aligns rows by key, and checks candidate explanations such as time windows, filter conditions, duplicate keys, currency, and rounding. In 30 seconds you get a report of where the 160k went and why.
+> **Reconciliation goes from two days of manual work to a 30-minute conclusion.**
+
+## Install
+
+Requires Python 3.11 or newer. Once v0.1.0 is published to PyPI:
+
+```shell
+pipx install recon-diff
+recon-diff --version
+```
+
+Or with uv:
+
+```shell
+uv tool install recon-diff
+```
+
+From source (available during development, Windows PowerShell):
+
+```powershell
+git clone https://github.com/emmy470/recon-diff.git
+cd recon-diff
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\recon-diff.exe --version
+```
+
+On macOS / Linux, replace the last two lines with `source .venv/bin/activate`, `pip install -e ".[dev]"`, and `recon-diff --version`.
+Fuzzy key matching depends on `rapidfuzz`, which is included in `[dev]`; at runtime install it on demand with `pip install "recon-diff[fuzzy]"`.
+
+## Quick start
+
+> Target v0.1 usage: the `init` / `compare` / `explain` subcommands are being wired in D9. Running them today reports that they are not wired yet and exits with code `2`.
+
+```powershell
+# 1) Generate a commented reconciliation config template (declare definitions in YAML)
+recon-diff init --output recon-diff.yaml
+
+# 2) Reconcile two reports: terminal summary + four output files
+recon-diff compare `
+  --left   examples/benchmarks/case-01-refund-filter/left.csv `
+  --right  examples/benchmarks/case-01-refund-filter/right.csv `
+  --config examples/benchmarks/case-01-refund-filter/config.yaml `
+  --out out/case-01
+
+# 3) Re-run attribution on an existing diff-result.json with a different config
+recon-diff explain --diff-result out/case-01/diff-result.json --config recon-diff.yaml
+```
+
+Expected result for `case-01`: 37 `REFUNDED` orders exist on the left and are missing on the right, net difference `-12880.00`, top attribution `filter_membership`, exit code `1` (differences found). See [examples/benchmarks/README.md](examples/benchmarks/README.md) for the expectations of all 20 cases.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | No differences, or all differences within tolerance |
+| `1` | Differences found (usable as a CI gate) |
+| `2` | Configuration or input error (config file, arguments, CSV / TSV / XLSX reading, etc.) |
+
+The `recon_diff` Python package is usable today: `recon_diff.config.load_config` loads and validates configuration, `recon_diff.compare.run_compare` aligns and diffs the two tables, and `recon_diff.explain.explain_run` runs attribution.
+
+## What it solves
+
+| # | Before | After |
+|---|---|---|
+| 1 | BI GMV was 12.03M yesterday, the warehouse says 11.87M — a 160k gap that takes half a day to two days to trace | `recon-diff compare` aligns rows by key and pinpoints the added / removed / changed rows |
+| 2 | Root causes are guesswork: time window, status filters, FX rates, duplicate keys, grain, rounding, late-arriving data | 7 candidate attribution rules ranked by explained amount, each with amount contribution, evidence rows, confidence, and a verification hint; whatever cannot be explained is listed explicitly instead of forced |
+| 3 | Conclusions live in chat logs and personal spreadsheets — not reusable, not versioned | Terminal summary + Markdown report + Excel diff workbook (highlighted diff rows + attribution sheet) + single-file HTML (zero external dependencies): one result, four outputs |
+
+## Core commands
+
+| Command | Purpose | Key options |
+|---|---|---|
+| `recon-diff compare` | Read both reports, align by key, diff and attribute | `--left` `--right` `--config` `--key` `--value` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--key-mode exact\|fuzzy` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` `--no-explain` |
+| `recon-diff explain` | Re-run attribution on an existing `diff-result.json` with a different config | `--diff-result FILE` `--config FILE` `--format text\|md\|json` `--out DIR` |
+| `recon-diff init` | Generate a `recon-diff.yaml` config template | `--output FILE` (default `recon-diff.yaml`) `--force` |
+
+`recon-diff --help` already lists these options; the subcommand logic lands in D9, and option defaults will follow that implementation.
+
+## Attribution rules
+
+The seven rules only claim differences they can explain. Candidates are ranked by explained amount in descending order; each diff item is counted by the first rule that claims it, and overlaps are recorded in `rule_notes` without double counting.
+
+| Rule | How it decides | Claims | Status |
+|---|---|---|---|
+| `filter_membership` | Diff rows concentrate on one value of a low-cardinality categorical column (share ≥ `min_share`) that barely appears on the other side (≤ 2%) | removed / added | Implemented (D6) |
+| `time_window` | Removed / added rows concentrate in one hour, or fall within ±`boundary_minutes` of the 00:00 day boundary; or changed rows share a uniform non-zero time shift | removed / added / changed | Implemented (D6) |
+| `currency` | Changed rows have different currencies on each side, and all value columns match after converting to `base_currency` with `exchange_rates` | changed | Planned for D7 |
+| `dedup_key` | One side has more rows for the same key, and the extra rows are exact duplicates | removed / added | Planned for D7 |
+| `grain` | Both sides have rows for the same key but different row counts (e.g. one row vs many) with no exact duplicates, and the main amount totals match | removed / added | Planned for D7 |
+| `rounding` | Only changed rows exist, and every value column of each row differs by at most `rounding_cap` (default `max(0.5, 20 × abs_tolerance)`) | changed | Planned for D7 |
+| `late_arrival` | Diff row timestamps are later than the configured `cutoff` | removed / added | Planned for D7 |
+
+Definitions:
+
+- **Explained amount** `explained_amount`: sum of absolute main-amount deltas of the items claimed by accepted attributions; `explained_net_amount` is the corresponding signed sum.
+- **Explained ratio / confidence** `explained_ratio`: `explained_amount / total_abs_delta`, clamped to `[0, 1]`.
+- **Residual** `residual_abs` / `residual_net` / `residual_item_ids`: whatever no rule claimed is listed explicitly, never forced into an explanation.
+- Attribution means "candidate explanation + evidence + verification hint", not an automatic verdict. Declaring time columns, time zones, currency columns, filters, and a cutoff in the config improves accuracy.
+
+## Configuration example
+
+`recon-diff.yaml` (same shape as the template generated by `recon-diff init`; see [docs/config.md](docs/config.md) for every field, default, and constraint — currently in Simplified Chinese):
+
+```yaml
+version: 1
+
+left:
+  name: "BI 导出"
+  file: bi_export.csv
+  time_column: created_at
+  timezone: Asia/Shanghai
+  filters:
+    - "status in ('PAID','SHIPPED','REFUNDED')"
+  currency_column: currency
+  value_columns: [amount]
+
+right:
+  name: "数仓 ADS"
+  file: ads_export.xlsx
+  sheet: ads_gmv
+  time_column: pay_time
+  timezone: Asia/Shanghai
+  filters:
+    - "status in ('PAID','SHIPPED')"
+  currency_column: currency
+  value_columns: [pay_amount]
+
+key:
+  columns: [order_id]
+  mode: exact
+  normalize: [trim, width, case]
+
+comparison:
+  abs_tolerance: 0.01
+  rel_tolerance: 0.0
+  pct_tolerance: 0.0
+  null_equal: false
+  decimal_places: 2
+
+explain:
+  rules: [time_window, filter_membership, currency, dedup_key, grain, rounding, late_arrival]
+  top_k: 10
+  cutoff: "2026-11-01 23:59:00"
+  base_currency: CNY
+  exchange_rates:
+    USD: 7.1
+    EUR: 7.8
+  min_share: 0.6
+  rounding_cap: 0.5
+  boundary_minutes: 15
+```
+
+A minimal config only needs the key:
+
+```yaml
+version: 1
+key:
+  columns: [order_id]
+```
+
+Unknown fields are rejected at every level: a misspelled field name fails with the offending field path instead of silently falling back to a default. Precedence is **explicit CLI options > config file > built-in defaults**.
+
+## Outputs and reports
+
+Target outputs of `compare --out DIR` (planned for D8; one result rendered four ways):
+
+| File | Content |
+|---|---|
+| `report.md` | Markdown report: summary, diff list, attribution, residual, verification hints |
+| `report.html` | Single-file HTML with inline styles and zero external dependencies — ready to share or archive |
+| `diff.xlsx` | Excel diff workbook: highlighted diff rows + attribution sheet |
+| `diff-result.json` | Machine-readable diff and attribution result; also the input to `recon-diff explain` |
+
+## Synthetic benchmarks
+
+[examples/benchmarks](examples/benchmarks/README.md) contains 20 programmatically generated reconciliation cases (`case-01` to `case-20`, all virtual orders, no real company data). They cover all 7 attribution rules, mixed attributions, identical inputs, unexplained differences (false-positive guard), and fuzzy key matching. Each case ships `left.csv`, `right.csv`, `config.yaml`, and a `case.yaml` with the known root cause; everything can be regenerated deterministically:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\generate_benchmarks.py
+```
+
+Current progress: the 2 implemented rules hit 6 cases (`case-01` / `11` / `16` → `filter_membership`, `case-02` / `12` / `17` → `time_window`), and `case-15` stays clean with no false positives. The hit matrix will be completed when the remaining 5 rules land in D7.
+
+## CI integration
+
+```yaml
+# Planned (D11 delivers action.yml and copy-paste workflow snippets)
+- name: Reconcile reports
+  run: recon-diff compare --left left.csv --right right.csv --config recon-diff.yaml --out out
+```
+
+- Differences exit with code `1`, so the command works as a CI gate directly; `--out out` provides the report artifacts to upload.
+- This repository's CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)): `lint` (`ruff check` / `ruff format --check` / `mypy src`), `test` (Ubuntu / Windows × Python 3.11 / 3.12, unit tests + coverage ≥ 85%, slow performance test, CLI smoke), and `package` (build sdist / wheel, install into a clean venv, verify `recon-diff --version` / `--help`).
+
+## Who uses it
+
+- **Dogfooding**: the author uses `recon-diff` to reconcile BI exports against warehouse ADS results. Everything under `examples/` is synthetic; no real company data is included.
+- Share your own reconciliation case (redact it first): [Issues](https://github.com/emmy470/recon-diff/issues).
+
+## How it differs from alternatives
+
+| Approach | Strength | What it does not solve |
+|---|---|---|
+| Row-level diff tools such as `rowdelta` / `rowdiff` | Finds which rows differ | Does not explain why, gives no amount attribution and no audit report |
+| Great Expectations / Soda Core / dbt tests | Pre-load data quality assertions and contracts | Requires connecting to data sources for upfront checks; does not explain why two exports disagree |
+| Debezium / CDC tools | Real-time change capture | Pipeline-layer tools, not report-level reconciliation |
+| Excel pivot tables / conditional formatting | No learning curve | Manual, not reusable, not versionable, breaks on large data |
+
+`recon-diff` focuses on **post-hoc reconciliation and automatic attribution**: given two exported reports, it returns the diff list, candidate root causes, amount contribution, and an audit-ready report.
+
+## FAQ
+
+**Is my data uploaded to the cloud?** No. The core workflow makes zero network requests; all reads and writes happen locally.
+
+**How large can the files be?** v0.1 target: 1M rows × 2 files (5 columns) in exact mode in ≤ 3 minutes; the exact-mode 1M-row performance test takes about 14 seconds on the development machine (for reference only). v0.2 adds DuckDB / streaming.
+
+**Which formats are supported?** CSV, TSV, and Excel (`.xlsx`, single or multiple sheets). CSV / TSV encoding is auto-detected among UTF-8, UTF-8 BOM, UTF-16, and GB18030.
+
+**How accurate is attribution?** Attribution is a candidate explanation with evidence and hints, not an automatic verdict. Unexplained parts are listed explicitly, and declaring definitions in the config improves accuracy.
+
+**Why are two nulls not equal by default?** The default is `null_equal: false` (two nulls count as a difference). Use `--null-equal` or `comparison.null_equal: true` to change it. A null on one side and a value on the other is always a difference.
+
+**How does it relate to `metriccontract`?** `metriccontract` governs SQL metric definitions; `recon-diff` explains differences between exported results — two independent tools on the same theme.
+
+## Roadmap
+
+**v0.1.0 (in development)**
+
+- [x] Config validation (strict pydantic models) and CSV / TSV / XLSX readers (D2)
+- [x] Key normalization (`trim` / `width` / `case` / `number`) and composite keys (D3)
+- [x] Key matching: exact grouping + fuzzy pairing (rapidfuzz similarity ≥ 90, D4)
+- [x] Tolerance-aware comparison, diff engine (added / removed / changed), and 20 synthetic benchmarks (D5)
+- [x] Attribution engine with `filter_membership` and `time_window` rules (D6)
+- [ ] Remaining 5 attribution rules: `currency`, `dedup_key`, `grain`, `rounding`, `late_arrival` (D7)
+- [ ] Four report formats: `report.md`, `report.html`, `diff.xlsx`, `diff-result.json` (D8)
+- [ ] CLI `compare` / `explain` / `init` wiring and exit codes 0 / 1 / 2 (D9)
+- [ ] End-to-end examples, final README pass, and demo assets (D10)
+- [ ] GitHub Action and v0.1.0 release (D11–D12, confirmed separately before publishing)
+
+**v0.2**: read-only database adapters (DuckDB over Parquet first) and streaming for large files.
+
+**v0.3**: multi-party reconciliation (A/B/C cross-check), baseline comparison (yesterday's diff vs today's diff), and automated weekly reports.
+
+## License, contribution, and docs
+
+- License: [Apache-2.0](LICENSE)
+- Contributing guide: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Configuration reference: [docs/config.md](docs/config.md) (Simplified Chinese)
+- Synthetic benchmarks: [examples/benchmarks/README.md](examples/benchmarks/README.md) (Simplified Chinese)
+- Changelog: [CHANGELOG.md](CHANGELOG.md)
+- Chinese README: [README.md](README.md)
+
+Detailed guides are currently available in Simplified Chinese.
+
+### Author and acknowledgements
+
+- **Author**: GitHub: https://github.com/emmy470 | Gitee: https://gitee.com/KingSleyF
+- Thanks to the authors of the open-source dependencies `pydantic`, `pandas`, `openpyxl`, `typer`, `rich`, and `rapidfuzz`, and to everyone who files issues or suggestions.
