@@ -1,0 +1,125 @@
+name: recon-diff
+description: Reconcile two reports, attribute differences, and publish an audit-ready report bundle
+author: emmy470
+
+branding:
+  icon: git-compare
+  color: blue
+
+inputs:
+  left:
+    description: Left-hand report file (CSV, TSV, or XLSX)
+    required: true
+  right:
+    description: Right-hand report file (CSV, TSV, or XLSX)
+    required: true
+  config:
+    description: Optional recon-diff YAML config path inside the repository
+    required: false
+    default: ""
+  key:
+    description: Comma-separated key columns; overrides config key.columns
+    required: false
+    default: ""
+  value:
+    description: Comma-separated value columns applied to both sides; overrides config value_columns
+    required: false
+    default: ""
+  out_dir:
+    description: Directory where report.md, report.html, diff.xlsx, and diff-result.json are written
+    required: false
+    default: recon-diff-out
+  comment:
+    description: Create or update one pull request report comment on pull_request events
+    required: false
+    default: "true"
+  fail_on:
+    description: "difference fails the step when differences exist; never returns 0 for differences (config errors still fail)"
+    required: false
+    default: difference
+  upload_artifacts:
+    description: Upload out_dir as a workflow artifact (true or false)
+    required: false
+    default: "true"
+  artifact_name:
+    description: Name of the uploaded workflow artifact
+    required: false
+    default: recon-diff-reports
+  python_version:
+    description: Python version used to run recon-diff
+    required: false
+    default: "3.11"
+
+outputs:
+  exit_code:
+    description: Action exit code (0 success, 1 differences when fail_on is difference, 2 config or input error)
+    value: ${{ steps.reconcile.outputs.exit_code }}
+  has_differences:
+    description: "'true' when the comparison found differences, otherwise 'false'"
+    value: ${{ steps.reconcile.outputs.has_differences }}
+  report_path:
+    description: Absolute path to report.md on the runner
+    value: ${{ steps.reconcile.outputs.report_path }}
+  out_dir:
+    description: Absolute path to the directory containing the four report files
+    value: ${{ steps.reconcile.outputs.out_dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python_version }}
+
+    - name: Install recon-diff
+      shell: python
+      env:
+        RECON_DIFF_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        import os
+        import subprocess
+        import sys
+
+        subprocess.check_call(
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "--disable-pip-version-check",
+                os.environ["RECON_DIFF_ACTION_PATH"] + "[fuzzy]",
+            ]
+        )
+
+    - name: Run recon-diff
+      id: reconcile
+      shell: python
+      env:
+        RECON_DIFF_ACTION_PATH: ${{ github.action_path }}
+        RECON_DIFF_LEFT: ${{ inputs.left }}
+        RECON_DIFF_RIGHT: ${{ inputs.right }}
+        RECON_DIFF_CONFIG: ${{ inputs.config }}
+        RECON_DIFF_KEY: ${{ inputs.key }}
+        RECON_DIFF_VALUE: ${{ inputs.value }}
+        RECON_DIFF_OUT_DIR: ${{ inputs.out_dir }}
+        RECON_DIFF_COMMENT: ${{ inputs.comment }}
+        RECON_DIFF_FAIL_ON: ${{ inputs.fail_on }}
+        RECON_DIFF_PR_NUMBER: ${{ github.event.pull_request.number }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        import os
+        import runpy
+
+        runpy.run_path(
+            os.path.join(os.environ["RECON_DIFF_ACTION_PATH"], "scripts", "github_action.py"),
+            run_name="__main__",
+        )
+
+    - name: Upload reconciliation report bundle
+      if: ${{ always() && inputs.upload_artifacts == 'true' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact_name }}
+        path: ${{ steps.reconcile.outputs.out_dir }}
+        if-no-files-found: warn

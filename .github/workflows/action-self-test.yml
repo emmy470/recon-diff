@@ -1,0 +1,169 @@
+name: action-self-test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: action-self-test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cross-platform-smoke:
+    name: smoke ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: recon
+        uses: ./
+        with:
+          left: examples/benchmarks/case-14-identical-clean/left.csv
+          right: examples/benchmarks/case-14-identical-clean/right.csv
+          config: examples/benchmarks/case-14-identical-clean/config.yaml
+          out_dir: recon-diff-out
+          comment: "false"
+          fail_on: difference
+          artifact_name: recon-diff-reports-${{ matrix.os }}
+
+      - name: Assert outputs and report bundle
+        shell: python
+        env:
+          RECON_EXIT_CODE: ${{ steps.recon.outputs.exit_code }}
+          RECON_HAS_DIFFERENCES: ${{ steps.recon.outputs.has_differences }}
+          RECON_REPORT_PATH: ${{ steps.recon.outputs.report_path }}
+          RECON_OUT_DIR: ${{ steps.recon.outputs.out_dir }}
+        run: |
+          import os
+          from pathlib import Path
+
+          assert os.environ["RECON_EXIT_CODE"] == "0", os.environ["RECON_EXIT_CODE"]
+          assert os.environ["RECON_HAS_DIFFERENCES"] == "false"
+          report = Path(os.environ["RECON_REPORT_PATH"])
+          out_dir = Path(os.environ["RECON_OUT_DIR"])
+          assert report.is_file() and report.stat().st_size > 0
+          assert report.parent == out_dir
+          for name in ("report.md", "report.html", "diff.xlsx", "diff-result.json"):
+              path = out_dir / name
+              assert path.is_file() and path.stat().st_size > 0, (name, path)
+          assert "两表无差异" in report.read_text(encoding="utf-8")
+
+  expected-difference:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: strict
+        uses: ./
+        continue-on-error: true
+        with:
+          left: examples/gmv-recon/left.csv
+          right: examples/gmv-recon/right.csv
+          config: examples/gmv-recon/config.yaml
+          out_dir: out-strict
+          comment: "false"
+          fail_on: difference
+          upload_artifacts: "false"
+
+      - name: Assert strict run failed
+        if: steps.strict.outcome != 'failure'
+        run: |
+          echo "expected the Action to fail when differences exist"
+          exit 1
+
+      - name: Assert strict report
+        shell: python
+        run: |
+          from pathlib import Path
+
+          report = Path("out-strict/report.md")
+          assert report.is_file()
+          text = report.read_text(encoding="utf-8")
+          assert "filter_membership" in text
+          assert "currency" in text
+          assert "-4830.00" in text
+
+      - id: relaxed
+        uses: ./
+        with:
+          left: examples/gmv-recon/left.csv
+          right: examples/gmv-recon/right.csv
+          config: examples/gmv-recon/config.yaml
+          out_dir: out-relaxed
+          comment: "false"
+          fail_on: never
+          artifact_name: recon-diff-reports-expected-difference
+
+      - name: Assert relaxed run still reports differences
+        shell: python
+        env:
+          RECON_EXIT_CODE: ${{ steps.relaxed.outputs.exit_code }}
+          RECON_HAS_DIFFERENCES: ${{ steps.relaxed.outputs.has_differences }}
+          RECON_REPORT_PATH: ${{ steps.relaxed.outputs.report_path }}
+        run: |
+          import os
+          from pathlib import Path
+
+          assert os.environ["RECON_EXIT_CODE"] == "0", os.environ["RECON_EXIT_CODE"]
+          assert os.environ["RECON_HAS_DIFFERENCES"] == "true"
+          report = Path(os.environ["RECON_REPORT_PATH"])
+          assert report.is_file() and report.stat().st_size > 0
+
+  pull-request-comment:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: commented
+        uses: ./
+        with:
+          left: examples/gmv-recon/left.csv
+          right: examples/gmv-recon/right.csv
+          config: examples/gmv-recon/config.yaml
+          out_dir: out-pr-comment
+          comment: "true"
+          fail_on: never
+          artifact_name: recon-diff-reports-pr-comment
+
+      - name: Assert one marker comment exists
+        shell: python
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          import json
+          import os
+          import urllib.request
+
+          request = urllib.request.Request(
+              f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/issues/"
+              f"{os.environ['PR_NUMBER']}/comments?per_page=100",
+              headers={
+                  "Accept": "application/vnd.github+json",
+                  "Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
+                  "User-Agent": "recon-diff-action-self-test",
+              },
+          )
+          with urllib.request.urlopen(request, timeout=20) as response:
+              comments = json.load(response)
+          matching = [
+              item
+              for item in comments
+              if "<!-- recon-diff-report -->" in item.get("body", "")
+              and item.get("user", {}).get("login") == "github-actions[bot]"
+          ]
+          assert len(matching) == 1, len(matching)
