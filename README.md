@@ -1,68 +1,85 @@
-# recon-diff
+<p align="right">
+  <a href="https://github.com/emmy470/recon-diff/blob/main/README.md">简体中文</a> |
+  <a href="https://github.com/emmy470/recon-diff/blob/main/README.en.md">English</a>
+</p>
 
-> **两张报表数字对不上时，自动给出「差在哪、为什么差」。**
-> 本地对账 + 差异归因，输出可直接贴群的结论。
+<p align="center">
+  <img src="https://raw.githubusercontent.com/emmy470/recon-diff/main/assets/logo.svg" width="112" alt="recon-diff logo">
+</p>
 
-[![CI](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml/badge.svg)](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
+# recon-diff · 报表对账与差异归因
 
-> **开发状态：D1 仓库骨架（v0.1.0 开发中）。** `recon-diff` 的命令行入口与 `--help` 已可用；
-> `compare` / `explain` / `init` 的业务实现将在 D2-D10 接入，示例输出届时随实现回填。
+**两张报表数字对不上时，按主键对齐差异行，用 7 条候选归因规则给出「差在哪、为什么差」，输出可复核的本地报告。**
 
----
+[![CI](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml?query=branch%3Amain)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
+[![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
-## 1. 一句话价值主张
+> **开发状态：v0.1.0 开发中。** 核心库已实现：配置校验与 CSV / TSV / XLSX 读取、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、归因引擎与 2 条规则，以及 20 组可复算的合成对账基准（逐项见[路线图](#路线图)）。
+> `recon-diff --help` 与 `--version` 已可用；`compare` / `explain` / `init` 三个子命令尚未接入业务逻辑（当前返回退出码 `2`，计划 D9 接入），四格式报告计划 D8 接入。**下文命令示例为目标用法**，接入后回填实测输出。
 
 > 两张报表差 16 万，多数时候不是系统坏了，而是口径不同。
 > `recon-diff` 读两份 CSV / Excel，按主键对齐差异行，自动比对时间窗口、过滤条件、去重键、币种、舍入这些候选归因，30 秒给出一份「差异在哪 16 万、因为什么」的报告。
 > **数据对账从「两天人工」变成「三十分钟结论」。**
 
-<!-- 主视觉占位：D10-D11 替换为 60-90 秒演示 GIF（≤ 3MB）或 3 张截图：命令 → 有色摘要 → 归因报告 -->
+## 安装
 
-## 2. 安装
+需要 Python 3.11 或更新版本。v0.1.0 发布到 PyPI 后：
 
-```powershell
-# v0.1.0 发布后（D12）
+```shell
 pipx install recon-diff
-# 或
+recon-diff --version
+```
+
+也可以用 uv：
+
+```shell
 uv tool install recon-diff
 ```
 
-源码方式（当前开发阶段可用）：
+源码方式（当前开发阶段可用，Windows PowerShell）：
 
 ```powershell
 git clone https://github.com/emmy470/recon-diff.git
 cd recon-diff
-uv venv --python 3.11 .venv
-uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
-.\.venv\Scripts\recon-diff.exe --help
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\recon-diff.exe --version
 ```
 
-## 3. 30 秒 Quickstart
+macOS / Linux 将最后两行换成 `source .venv/bin/activate`、`pip install -e ".[dev]"` 与 `recon-diff --version`。
+`fuzzy` 主键匹配依赖 `rapidfuzz`，已包含在 `[dev]` 中；运行期按需安装可用 `pip install "recon-diff[fuzzy]"`。
+
+## 快速开始
+
+> 以下为 v0.1 目标用法：`init` / `compare` / `explain` 子命令正在 D9 接入，当前执行会提示未接入并返回退出码 `2`。
 
 ```powershell
-# 1) 生成对账配置模板（口径声明写进 YAML）
+# 1) 生成带注释的对账配置模板（口径声明写进 YAML）
 recon-diff init --output recon-diff.yaml
 
-# 2) 对账两份报表，输出终端摘要 + 四件套报告
+# 2) 对账两份报表：终端摘要 + 四件套报告
 recon-diff compare `
-  --left  examples/demo/gmv-recon/left.csv `
-  --right examples/demo/gmv-recon/right.csv `
-  --config examples/demo/gmv-recon/config.yaml `
-  --key order_id --value amount --abs-tolerance 0.01 `
-  --out out
+  --left   examples/benchmarks/case-01-refund-filter/left.csv `
+  --right  examples/benchmarks/case-01-refund-filter/right.csv `
+  --config examples/benchmarks/case-01-refund-filter/config.yaml `
+  --out out/case-01
+
+# 3) 对已有 diff-result.json 换配置重新归因
+recon-diff explain --diff-result out/case-01/diff-result.json --config recon-diff.yaml
 ```
 
-> 示例输出（待 D8-D10 实跑后回填，与截图保持一致）：
->
-> ```text
-> 待回填
-> ```
+`case-01` 的预期结果：左表有 37 行 `REFUNDED` 订单在右表缺失，差额 `-12880.00`，首要归因 `filter_membership`，退出码 `1`（发现差异）。20 组基准的期望见 [examples/benchmarks/README.md](examples/benchmarks/README.md)。
 
-退出码：`0` 无差异或在容差内；`1` 存在差异（可用于 CI 门禁）；`2` 配置或输入错误。
+| 退出码 | 含义 |
+|---|---|
+| `0` | 两份报表无差异，或差异全部落在容差内 |
+| `1` | 存在差异（可用于 CI 门禁） |
+| `2` | 配置或输入错误（配置文件、参数、CSV / TSV / XLSX 读取等问题） |
 
-## 4. 它解决什么问题
+当前可直接使用的是 `recon_diff` Python 包：`recon_diff.config.load_config` 读取并校验配置，`recon_diff.compare.run_compare` 完成对齐与差异比较，`recon_diff.explain.explain_run` 执行归因。
+
+## 它解决什么问题
 
 | # | Before | After |
 |---|---|---|
@@ -70,34 +87,58 @@ recon-diff compare `
 | 2 | 差异原因靠猜：时间窗口、状态过滤、汇率、去重键、粒度、舍入、迟到数据 | 7 条候选归因规则按「解释金额」排序，逐条给出金额贡献、证据行、置信度与核对建议；解释不了的部分明确列出，不硬凑 |
 | 3 | 结论散落在聊天记录和个人 Excel 里，无法复用、无法版本化 | 终端摘要 + Markdown 报告 + Excel 差异工作簿（差异行高亮 + 归因页）+ 单文件 HTML（零外部依赖），同一份结果四种输出 |
 
-## 5. 核心命令速查表
+## 核心命令
 
 | 命令 | 作用 | 关键参数 |
 |---|---|---|
 | `recon-diff compare` | 读取左右两份报表，按主键对齐、比较差异并归因 | `--left` `--right` `--config` `--key` `--value` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--key-mode exact\|fuzzy` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` `--no-explain` |
-| `recon-diff explain` | 对已有 `diff-result.json` 重新归因（可换配置） | `--diff-result FILE` `--config FILE` |
-| `recon-diff init` | 生成 `recon-diff.yaml` 配置模板 | `--output FILE`（默认 `recon-diff.yaml`） |
+| `recon-diff explain` | 对已有 `diff-result.json` 重新归因（可换配置） | `--diff-result FILE` `--config FILE` `--format text\|md\|json` `--out DIR` |
+| `recon-diff init` | 生成 `recon-diff.yaml` 配置模板 | `--output FILE`（默认 `recon-diff.yaml`）`--force` |
 
-> 命令实现、参数默认值与示例输出在 D9 定稿后与本表对齐。
+当前 `recon-diff --help` 已展示上述选项；子命令的业务逻辑在 D9 接入，参数默认值以届时实现为准。
 
-## 6. 配置/契约文件示例
+## 归因规则
 
-`recon-diff.yaml`（`recon-diff init` 生成的模板；完整字段与默认值见 D2 后的 `docs/config.md`）：
+七条规则只认领自己解释得了的差异项，候选按解释金额降序排列；同一差异项只计入首条认领它的规则，重叠部分写入 `rule_notes` 不重复计入。
+
+| 规则 | 判定思路 | 认领对象 | 状态 |
+|---|---|---|---|
+| `filter_membership` | 差异行集中在某个低基数分类列的同一取值（占比 ≥ `min_share`），且该取值在另一侧几乎不出现（≤ 2%） | 缺失 / 新增 | 已实现（D6） |
+| `time_window` | 缺失 / 新增行集中在同一小时，或落在 00:00 日切边界 ±`boundary_minutes` 内；或变更行左右时间存在统一非零偏移 | 缺失 / 新增 / 变更 | 已实现（D6） |
+| `currency` | 变更行左右币种不同，按 `exchange_rates` 折算到 `base_currency` 后各值列一致 | 变更 | 计划 D7 |
+| `dedup_key` | 同一主键一侧行数更多，且多出的是整行重复 | 缺失 / 新增 | 计划 D7 |
+| `grain` | 同一主键两侧行数不同（如 1 行对多行）、没有整行重复，但主金额合计相等 | 缺失 / 新增 | 计划 D7 |
+| `rounding` | 仅有变更行，且每行全部值列的绝对差额不超过 `rounding_cap`（默认 `max(0.5, 20 × abs_tolerance)`） | 变更 | 计划 D7 |
+| `late_arrival` | 差异行时间晚于配置的 `cutoff` 截止时刻 | 缺失 / 新增 | 计划 D7 |
+
+口径说明：
+
+- **解释金额** `explained_amount`：被采纳归因认领的差异项主金额绝对差额之和；`explained_net_amount` 为对应的带符号之和。
+- **解释率 / 置信度** `explained_ratio`：`explained_amount / total_abs_delta`，截断到 `[0, 1]`。
+- **残差** `residual_abs` / `residual_net` / `residual_item_ids`：未被任何规则认领的部分明确列出，不硬凑。
+- 归因是「候选归因 + 证据 + 核对建议」，不是全自动结论；在配置里声明时间列、时区、币种列、过滤条件与截止时刻可以提升准确率。
+
+## 配置示例
+
+`recon-diff.yaml`（`recon-diff init` 生成的模板同款；完整字段、默认值与约束见 [docs/config.md](docs/config.md)）：
 
 ```yaml
 version: 1
+
 left:
   name: "BI 导出"
-  file: left.csv
+  file: bi_export.csv
   time_column: created_at
   timezone: Asia/Shanghai
   filters:
     - "status in ('PAID','SHIPPED','REFUNDED')"
   currency_column: currency
   value_columns: [amount]
+
 right:
   name: "数仓 ADS"
-  file: right.csv
+  file: ads_export.xlsx
+  sheet: ads_gmv
   time_column: pay_time
   timezone: Asia/Shanghai
   filters:
@@ -113,31 +154,71 @@ key:
 comparison:
   abs_tolerance: 0.01
   rel_tolerance: 0.0
+  pct_tolerance: 0.0
   null_equal: false
   decimal_places: 2
 
 explain:
   rules: [time_window, filter_membership, currency, dedup_key, grain, rounding, late_arrival]
   top_k: 10
+  cutoff: "2026-11-01 23:59:00"
+  base_currency: CNY
+  exchange_rates:
+    USD: 7.1
+    EUR: 7.8
+  min_share: 0.6
+  rounding_cap: 0.5
+  boundary_minutes: 15
 ```
 
-## 7. CI 集成
+最小配置只需声明主键：
 
 ```yaml
-# 规划中（D11 交付 action.yml 与可复制 YAML）
+version: 1
+key:
+  columns: [order_id]
+```
+
+配置中所有层级禁止未知字段：拼错字段名会直接报错并给出字段路径，不会悄悄回退默认值。参数优先级为 **CLI 显式参数 > 配置文件 > 内置默认值**。
+
+## 输出与报告
+
+`compare --out DIR` 的目标产物（计划 D8 接入，同一份结果四种输出）：
+
+| 文件 | 内容 |
+|---|---|
+| `report.md` | Markdown 报告：摘要、差异清单、归因、残差、核对建议 |
+| `report.html` | 单文件 HTML，样式内联、零外部依赖，可直接发群或归档 |
+| `diff.xlsx` | Excel 差异工作簿：差异行高亮 + 归因页 |
+| `diff-result.json` | 机器可读的差异与归因结果，也是 `recon-diff explain` 的输入 |
+
+## 合成对账基准
+
+[examples/benchmarks](examples/benchmarks/README.md) 含 20 组程序合成的对账用例（`case-01` ～ `case-20`，全部为虚拟订单，不含任何企业真实数据），覆盖 7 条归因规则、混合归因、完全一致、无归因（防误报）与 fuzzy 近似主键。每组包含 `left.csv`、`right.csv`、`config.yaml` 与带「已知根因」的 `case.yaml`，可确定性重新生成：
+
+```powershell
+.\.venv\Scripts\python.exe scripts\generate_benchmarks.py
+```
+
+当前进度：已实现的 2 条规则命中 6 组（`case-01` / `11` / `16` → `filter_membership`，`case-02` / `12` / `17` → `time_window`），`case-15` 不误报；其余 5 条规则在 D7 接入后补齐命中矩阵。
+
+## CI 集成
+
+```yaml
+# 规划中（D11 交付 action.yml 与可复制的工作流片段）
 - name: 报表对账
   run: recon-diff compare --left left.csv --right right.csv --config recon-diff.yaml --out out
 ```
 
 - 差异存在时退出码为 `1`，可直接作为 CI 门禁；`--out out` 上传报告产物。
-- 本仓库 CI（`.github/workflows/ci.yml`）：`ruff check` → `ruff format --check` → `mypy` → `pytest`（带覆盖率）→ 构建安装验证 → `recon-diff --help` 冒烟。
+- 本仓库 CI（[.github/workflows/ci.yml](.github/workflows/ci.yml)）：`lint`（`ruff check` / `ruff format --check` / `mypy src`）、`test`（Ubuntu / Windows × Python 3.11 / 3.12，单测 + 覆盖率 ≥ 85%，slow 性能测试，CLI 冒烟）、`package`（构建 sdist / wheel，在干净虚拟环境安装并校验 `recon-diff --version` / `--help`）。
 
-## 8. 谁在用
+## 谁在用
 
-- **dogfooding**：作者本人对账 BI 导出与数仓 ADS 结果（合成数据见 `examples/`，不含任何企业真实数据）。
+- **dogfooding**：作者本人用 `recon-diff` 对账 BI 导出与数仓 ADS 结果；仓库内 `examples/` 全部为合成数据，不含任何企业真实数据。
 - 欢迎提交你的对账案例（请先脱敏）：[Issues](https://github.com/emmy470/recon-diff/issues)。
 
-## 9. 与替代方案的差异
+## 与其他方案的差异
 
 | 方案 | 强项 | 不解决的问题 |
 |---|---|---|
@@ -148,28 +229,49 @@ explain:
 
 `recon-diff` 的定位是**事后对账 + 自动归因**：面向已经导出的两份报表，给出差异清单、候选根因、金额贡献与可复核报告。
 
-## 10. FAQ
+## 常见问题
 
-1. **数据会上传到云端吗？** 不会。核心流程零网络请求，所有读写都在本机完成。
-2. **支持多大文件？** v0.1 目标：100 万行 × 2 文件（5 列）exact 模式 ≤ 3 分钟；v0.2 再引入 DuckDB / 流式处理。
-3. **支持哪些格式？** CSV、TSV、Excel（`.xlsx`，单/多 sheet）。
-4. **归因结果准吗？** 归因是「候选归因 + 证据 + 建议」，不是全自动结论；报告会明确列出未解释部分，可在配置里声明口径提升准确率。
-5. **为什么空值默认不等于空值？** 默认 `null_equal: false`（空值视为差异）；可用 `--null-equal` 或配置 `comparison.null_equal: true` 切换。
-6. **和 `metriccontract` 的关系？** `metriccontract` 管 SQL 口径定义，`recon-diff` 管导出结果差异，同一主题的两个独立工具。
+**数据会上传到云端吗？** 不会。核心流程零网络请求，所有读写都在本机完成。
 
-## 11. Roadmap
+**支持多大文件？** v0.1 目标：100 万行 × 2 文件（5 列）exact 模式 ≤ 3 分钟；开发机 100 万行 exact 性能测试约 14 秒（仅作参考）。v0.2 再引入 DuckDB / 流式处理。
 
-- **v0.1（开发中）**：CSV/TSV/XLSX 读取、主键 exact/fuzzy 匹配、容差比较、7 条归因规则、四格式报告、`compare / explain / init`、GitHub Action。
-- **v0.2**：只读数据库适配（DuckDB 读 Parquet 起步）、大文件流式处理。
-- **v0.3**：多方对账（A/B/C 交叉）、基线对比（昨天差异 vs 今天差异）、周报自动生成。
+**支持哪些格式？** CSV、TSV、Excel（`.xlsx`，单 / 多 sheet）；CSV / TSV 自动探测 UTF-8、UTF-8 BOM、UTF-16 与 GB18030 编码。
 
-## 12. License / Contributing
+**归因结果准吗？** 归因是「候选归因 + 证据 + 建议」，不是全自动结论；报告会明确列出未解释部分，可在配置里声明口径提升准确率。
 
-- 许可证：[Apache-2.0](LICENSE)。
-- 贡献指南：[CONTRIBUTING.md](CONTRIBUTING.md)。
-- 更新日志：[CHANGELOG.md](CHANGELOG.md)。
-- 合成对账基准：[examples/benchmarks/README.md](examples/benchmarks/README.md)。
+**为什么空值默认不等于空值？** 默认 `null_equal: false`（两侧都为空也算差异）；可用 `--null-equal` 或配置 `comparison.null_equal: true` 切换。一侧为空、另一侧非空始终算差异。
 
-## 作者与致谢
+**和 `metriccontract` 的关系？** `metriccontract` 管 SQL 口径定义，`recon-diff` 管导出结果差异，同一主题的两个独立工具。
 
-- **作者**：emmy470（GitHub：https://github.com/emmy470）｜ KingSleyF（Gitee：https://gitee.com/KingSleyF）
+## 路线图
+
+**v0.1.0（开发中）**
+
+- [x] 配置校验（pydantic 严格模式）与 CSV / TSV / XLSX 读取器（D2）
+- [x] 主键归一化（`trim` / `width` / `case` / `number`）与复合主键（D3）
+- [x] 主键匹配：exact 分组 + fuzzy 近似配对（rapidfuzz 相似度 ≥ 90，D4）
+- [x] 容差比较、差异引擎（added / removed / changed）与 20 组合成基准（D5）
+- [x] 归因引擎与 `filter_membership`、`time_window` 两条规则（D6）
+- [ ] 其余 5 条归因规则：`currency`、`dedup_key`、`grain`、`rounding`、`late_arrival`（D7）
+- [ ] 四格式报告：`report.md`、`report.html`、`diff.xlsx`、`diff-result.json`（D8）
+- [ ] CLI `compare` / `explain` / `init` 接入与退出码 0 / 1 / 2（D9）
+- [ ] 端到端示例、README 完稿与演示素材（D10）
+- [ ] GitHub Action 与 v0.1.0 发布（D11–D12，发布前单独确认）
+
+**v0.2**：只读数据库适配（DuckDB 读 Parquet 起步）、大文件流式处理。
+
+**v0.3**：多方对账（A/B/C 交叉）、基线对比（昨天差异 vs 今天差异）、周报自动生成。
+
+## 许可、贡献与文档
+
+- 许可证：[Apache-2.0](LICENSE)
+- 贡献指南：[CONTRIBUTING.md](CONTRIBUTING.md)
+- 配置说明：[docs/config.md](docs/config.md)
+- 合成对账基准：[examples/benchmarks/README.md](examples/benchmarks/README.md)
+- 更新日志：[CHANGELOG.md](CHANGELOG.md)
+- English README：[README.en.md](README.en.md)
+
+### 作者与致谢
+
+- **作者**：GitHub：https://github.com/emmy470 ｜ Gitee：https://gitee.com/KingSleyF
+- 感谢 `pydantic`、`pandas`、`openpyxl`、`typer`、`rich`、`rapidfuzz` 等开源依赖的作者，以及所有提交 Issue 与建议的使用者。

@@ -10,5 +10,17 @@
 - D1 仓库骨架：`pyproject.toml`、`recon-diff` CLI 骨架（`--help` / `--version`）、CI 工作流
   （ruff / ruff format / mypy / pytest + 覆盖率 / 多平台矩阵 / 构建安装冒烟）、README 12 段骨架、CONTRIBUTING。
 - 5 组合成对账锚点样例（`examples/benchmarks/case-01..05`，带「已知根因」标注，全部为合成数据）。
+- D2 配置与读取器：`config.py`（pydantic 严格校验，未知字段报字段路径）、`io/readers.py`
+  （CSV / TSV / XLSX，UTF-8 / UTF-16 / GB18030 编码与分隔符自动探测，字段数逐行严格校验并报行号）、
+  `docs/config.md` 与 `recon-diff init` 配置模板。
+- D3 归一化与主键：`align/normalize.py`（`trim` / `width` / `case` / `number`、空值记号、数值与时间解析）、
+  `align/keyer.py`（复合键与 display key）。
+- D4 主键匹配：`align/matcher.py`（exact 分组 + fuzzy 近似配对，rapidfuzz 相似度 ≥ 90，可选依赖 `recon-diff[fuzzy]`）。
+- D5 差异引擎：`compare/tolerance.py`（Decimal 容差、空值策略、舍入）、`compare/differ.py`
+  （added / removed / changed 分类、多值列、`item_id`、两侧画像）、20 组合成对账基准（`case-01..20`）与 `scripts/generate_benchmarks.py`。
+- D6 归因引擎：`explain/`（规则注册表、候选排序、重叠裁剪、`top_k`、解释金额 / 解释率 / 残差），
+  首批 2 条规则 `filter_membership`、`time_window`。
+- 双语 README（`README.md` 简体中文 + `README.en.md` English）、`assets/logo.svg` 项目 Logo、
+  统一的作者署名与致谢（GitHub `emmy470` ｜ Gitee `KingSleyF`）。
 
 [Unreleased]: https://github.com/emmy470/recon-diff/commits/main

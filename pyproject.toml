@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-authors = [{ name = "emmy470", email = "mjd470@163.com" }]
+authors = [{ name = "emmy470" }]
 keywords = [
     "reconciliation",
     "recon",
@@ -78,6 +78,7 @@ include = [
     "/CONTRIBUTING.md",
     "/LICENSE",
     "/README.md",
+    "/README.en.md",
     "/pyproject.toml",
 ]
 

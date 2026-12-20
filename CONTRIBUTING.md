@@ -4,10 +4,13 @@
 
 ## 开发环境
 
+需要 Python 3.11 或更新版本。
+
 ```powershell
-cd D:\Others\Git\OpenSourcePlans\recon-diff
-uv venv --python 3.11 .venv
-uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
+git clone https://github.com/emmy470/recon-diff.git
+cd recon-diff
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
@@ -31,4 +34,5 @@ uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
 
 ## 作者与致谢
 
-- **作者**：emmy470（GitHub：https://github.com/emmy470）｜ KingSleyF（Gitee：https://gitee.com/KingSleyF）
+- **作者**：GitHub：https://github.com/emmy470 ｜ Gitee：https://gitee.com/KingSleyF
+- 感谢所有提交 Issue、建议与 PR 的使用者。

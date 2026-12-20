@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-labelledby="title desc">
+  <title id="title">recon-diff</title>
+  <desc id="desc">Two reports aligned row by row, with one highlighted difference and a verification check.</desc>
+  <defs>
+    <linearGradient id="background" x1="22" y1="16" x2="140" y2="146" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0E1B2C"/>
+      <stop offset="1" stop-color="#0F6B66"/>
+    </linearGradient>
+    <linearGradient id="check" x1="98" y1="92" x2="138" y2="136" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#5EEAD4"/>
+      <stop offset="1" stop-color="#34D399"/>
+    </linearGradient>
+  </defs>
+  <rect x="7" y="7" width="146" height="146" rx="34" fill="url(#background)" stroke="#66BDB8" stroke-opacity=".28"/>
+  <rect x="25" y="29" width="47" height="74" rx="9" fill="#F8FAFC"/>
+  <rect x="88" y="29" width="47" height="74" rx="9" fill="#EAFBF9"/>
+  <g fill="none" stroke="#0F172A" stroke-width="5" stroke-linecap="round" opacity=".52">
+    <path d="M35 45h27"/>
+    <path d="M35 73h27"/>
+    <path d="M35 87h17"/>
+  </g>
+  <path d="M35 59h20" fill="none" stroke="#F59E0B" stroke-width="5" stroke-linecap="round"/>
+  <g fill="none" stroke="#0F172A" stroke-width="5" stroke-linecap="round" opacity=".52">
+    <path d="M98 45h27"/>
+    <path d="M98 73h17"/>
+    <path d="M98 87h27"/>
+  </g>
+  <path d="M98 59h13" fill="none" stroke="#F59E0B" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="77.5" cy="59" r="2.6" fill="#FBBF24"/>
+  <circle cx="83" cy="59" r="2.6" fill="#FBBF24"/>
+  <circle cx="119" cy="113" r="23" fill="url(#check)" stroke="#0B3B3A" stroke-width="3.5"/>
+  <path d="m108.5 113.5 7.5 7.5 14-15.5" fill="none" stroke="#052E2B" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
