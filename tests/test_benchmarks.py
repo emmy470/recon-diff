@@ -147,10 +147,13 @@ def test_generator_is_idempotent_and_matches_checked_in_files(
     assert {path.name for path in out_dir.iterdir()} == expected_names
     for case in cases:
         for filename in ("left.csv", "right.csv", "config.yaml", "case.yaml"):
-            generated = (out_dir / case.id / filename).read_bytes()
-            checked_in = (BENCH_DIR / case.id / filename).read_bytes()
+            # 统一换行符后再比较：Windows CI 的 git checkout 可能把 LF 转成 CRLF
+            generated = (out_dir / case.id / filename).read_text(encoding="utf-8")
+            checked_in = (BENCH_DIR / case.id / filename).read_text(encoding="utf-8")
             assert generated == checked_in, f"{case.id}/{filename} 与生成器输出不一致"
-    assert (out_dir / "README.md").read_bytes() == (BENCH_DIR / "README.md").read_bytes()
+    assert (out_dir / "README.md").read_text(encoding="utf-8") == (
+        BENCH_DIR / "README.md"
+    ).read_text(encoding="utf-8")
 
 
 def test_mixed_cases_declare_primary_and_secondary_rules() -> None:
