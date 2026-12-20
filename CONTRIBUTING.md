@@ -1,0 +1,34 @@
+# 参与贡献
+
+感谢你愿意改进 `recon-diff`。提 Issue 或 PR 前请先看下面的约定。
+
+## 开发环境
+
+```powershell
+cd D:\Others\Git\OpenSourcePlans\recon-diff
+uv venv --python 3.11 .venv
+uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+## 提交前自检
+
+```powershell
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m ruff format --check .
+.\.venv\Scripts\python.exe -m mypy src
+.\.venv\Scripts\python.exe -m pytest -q --cov=recon_diff --cov-report=term-missing --cov-fail-under=85
+```
+
+## 约定
+
+- **提交信息**：Conventional Commits（`feat:` / `fix:` / `docs:` / `test:` / `refactor:` / `chore:`）。
+- **分支与 PR**：功能分支 `feat/<scope>-<short>`（修复用 `fix/...`），PR 描述中关联对应 Issue（`Closes #N` / `Refs #N`），CI 全绿后合并。
+- **测试**：核心逻辑行覆盖率 ≥ 85%；新功能附带单元测试或端到端测试，修复附带回归用例。
+- **数据红线**：`examples/`、`tests/fixtures/` 与文档中的数据必须**完全合成或脱敏**，禁止出现真实企业库名、内部指标名、客户名、连接串或密钥。
+- **离线优先**：核心流程不得发起任何网络请求；`recon-diff` 只在本机读写用户显式指定的文件。
+- **类型与风格**：`ruff`（lint + format）与 `mypy --strict` 必须通过。
+
+## 作者与致谢
+
+- **作者**：emmy470（GitHub：https://github.com/emmy470）｜ KingSleyF（Gitee：https://gitee.com/KingSleyF）

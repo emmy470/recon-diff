@@ -1,0 +1,14 @@
+id: case-03-rounding
+title: 舍入差异（18 行 0.01 / 0.05 级别差额）
+anchor: true
+known_root_cause: 两侧金额保留位数/舍入方式不同，18 行出现 0.01 或 0.05 的微小差额，净差额 +0.08、绝对差额 0.26；容差设为 0。
+expected_rule: rounding
+expected_rules:
+- rounding
+expected_exit_code: 1
+expected_total_delta: 0.08
+expected_abs_delta: 0.26
+expected_diff:
+  added: 0
+  removed: 0
+  changed: 18

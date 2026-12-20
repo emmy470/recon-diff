@@ -1,0 +1,14 @@
+id: case-02-time-window-eod
+title: 日切时间窗截断（右表 23:00 截止，缺失 6 行 23 点订单）
+anchor: true
+known_root_cause: 右侧数仓在 23:00 截断当日数据，左表 6 行 created_at 落在 23:10-23:58，右表缺失，合计差额 -2100.00；差异行 100% 集中在 23 时。
+expected_rule: time_window
+expected_rules:
+- time_window
+expected_exit_code: 1
+expected_total_delta: -2100.0
+expected_abs_delta: 2100.0
+expected_diff:
+  added: 0
+  removed: 6
+  changed: 0

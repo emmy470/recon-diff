@@ -1,0 +1,15 @@
+id: case-05-grain-split
+title: 粒度不一致（左表 1 行 1000，右表同一主键拆成 3 行子单）
+anchor: true
+known_root_cause: 主键 ORD-5005 在左表为 1 行 1000.00，右表为 3 行子单（400.00+350.00+250.00=1000.00）；净差额 0.00，但行级绝对差额 2000.00（1
+  行缺失 + 3 行新增）。
+expected_rule: grain
+expected_rules:
+- grain
+expected_exit_code: 1
+expected_total_delta: 0.0
+expected_abs_delta: 2000.0
+expected_diff:
+  added: 3
+  removed: 1
+  changed: 0
