@@ -1,0 +1,175 @@
+# recon-diff.yaml 配置说明
+
+`recon-diff.yaml` 用来声明两份报表的「口径」：列映射、主键与归一化方式、容差、空值策略，以及归因引擎使用的参数。
+配置是纯 YAML 文本，UTF-8 编码；`recon-diff init` 会生成一份带注释的模板（即 `src/recon_diff/templates/recon-diff.yaml.tpl`）。
+
+## 1. 加载与优先级
+
+- 配置文件必须存在、非空、顶层是映射（mapping），且是合法 UTF-8 与合法 YAML。
+- 所有层级都禁止未知字段（`extra="forbid"`）：拼错字段名会直接报错，并给出出错字段路径，而不是悄悄回退默认值。
+- 校验失败时抛出 `ConfigError`，错误信息形如 `字段路径: 原因`；CLI 捕获后打印中文提示并以退出码 `2` 结束。
+- 参数优先级：**CLI 显式参数 > 配置文件 > 内置默认值**。
+- `left.file` / `right.file` 仅作说明用途；实际读取的文件始终由命令行 `--left` / `--right` 决定。
+
+## 2. 顶层结构
+
+| 字段 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `version` | 整数 | `1` | 配置版本，目前只接受 `1` |
+| `left` | 映射 | `{}` | 左表（通常为 BI 导出）的读取与口径声明 |
+| `right` | 映射 | `{}` | 右表（通常为数仓 ADS）的读取与口径声明 |
+| `key` | 映射或 `null` | `null` | 主键声明；为 `null` 时必须通过 `--key` 指定主键 |
+| `comparison` | 映射 | 见下文 | 值比较的容差、空值与舍入策略 |
+| `explain` | 映射 | 见下文 | 归因引擎参数 |
+
+## 3. `left` / `right`（单侧配置）
+
+`left` 与 `right` 字段完全相同：
+
+| 字段 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `name` | 字符串 | 文件名（不含扩展名） | 报告中展示的报表名称；空白字符串视为未设置 |
+| `file` | 字符串 | `null` | 仅作说明的文件名，不参与实际读取 |
+| `sheet` | 字符串或整数 | 第一个工作表 | 仅 `.xlsx` 使用：工作表名称，或 0 起始的索引 |
+| `encoding` | 字符串 | 自动探测 | 仅 CSV/TSV 使用：显式指定编码（如 `utf-8`、`gbk`）时跳过自动探测 |
+| `delimiter` | 单字符字符串 | 自动判断 | 仅 CSV/TSV 使用：显式分隔符；制表符可写 `"\t"`、`"\\t"` 或 `tab` |
+| `time_column` | 字符串 | `null` | 时间列名，供 `time_window` / `late_arrival` 归因使用 |
+| `timezone` | 字符串 | `null` | IANA 时区名（如 `Asia/Shanghai`），用于解释和输出时间 |
+| `filters` | 字符串列表 | `[]` | 该侧口径的过滤条件描述（如 `status in ('PAID','SHIPPED')`），供 `filter_membership` 归因作证据 |
+| `currency_column` | 字符串 | `null` | 币种列名，供 `currency` 归因使用 |
+| `value_columns` | 字符串列表 | `null` | 参与比较的值列；左右两侧必须同时声明且数量一致，按位置一一配对，第一对为主金额列；都留空则自动取两侧同名的公共列（排除主键列）；空列表 `[]` 非法 |
+
+### 3.1 CSV / TSV 读取约定
+
+- 所有单元格按**字符串**读入，不做隐式数值或日期转换；空单元格保留为空字符串 `""`。
+- 列名去除首尾空白与 BOM；空列名、`Unnamed: N` 形式的占位列名、以及重复列名都会直接报 `InputError`。
+- 表头之后每条记录的字段数必须与表头列数一致：字段多于表头（原本会被 pandas 静默错位）或少于表头（原本会被补空值）都报 `InputError` 并指出行号。
+- 自动编码探测顺序：UTF-8 BOM → `utf-8-sig`；UTF-16 BOM → `utf-16`；严格 UTF-8 可解码 → `utf-8`；GB18030 可解码（兼容 GBK / GB2312）→ `gb18030`；否则报错并要求显式指定 `encoding`。
+- 自动分隔符：`.tsv` 默认制表符，`.csv` 默认逗号；随后在表头行里对 `,`、`\t`、`;`、`|` 计数，出现次数严格更多的候选会覆盖默认值（打平则保留默认值）。
+
+### 3.2 XLSX 读取约定
+
+- 默认读取第一个工作表；`sheet` 可指定名称或 0 起始索引，找不到时错误信息会列出全部可用工作表名。
+- 所有单元格按字符串读入；数值单元格转为最短十进制表示（如 `12.3`、`100`），空单元格为 `""`。
+- 空工作表、空表头、重复表头与损坏的 `.xlsx` 均报 `InputError`。
+
+## 4. `key`（主键配置）
+
+| 字段 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `columns` | 字符串列表 | 必填、非空 | 主键列，至少一列；去首尾空白后不能为空、不能重复 |
+| `mode` | `exact` 或 `fuzzy` | `exact` | 主键匹配模式；`fuzzy` 需要安装可选依赖 `recon-diff[fuzzy]`（rapidfuzz） |
+| `normalize` | 字符串列表 | `[]` | 主键归一化操作，可选 `trim`、`width`、`case`、`number`，不能重复 |
+
+归一化操作含义：
+
+| 操作 | 作用 |
+|---|---|
+| `trim` | 去除首尾空白 |
+| `width` | 全角字符转半角（含全角数字、字母、符号） |
+| `case` | 英文字母统一转小写 |
+| `number` | 按数值规范化（如 `0012.50` 与 `12.5` 归一为同一形式） |
+
+命令行 `--key` 会整体覆盖 `key.columns`；`--key-mode` 覆盖 `key.mode`；`--trim` / `--ignore-case` / `--normalize-width` 与配置中的 `normalize` 合并去重（配置项在前）。
+
+## 5. `comparison`（值比较配置）
+
+| 字段 | 类型 | 默认值 | 约束 | 说明 |
+|---|---|---|---|---|
+| `abs_tolerance` | 浮点数 | `0.01` | 有限且 ≥ 0 | 绝对容差：`|右 − 左| <= abs_tolerance` 视为相同 |
+| `rel_tolerance` | 浮点数 | `0.0` | 有限且 ≥ 0 | 相对容差：`|右 − 左| <= rel_tolerance × max(|左|, |右|)` 视为相同 |
+| `pct_tolerance` | 浮点数 | `0.0` | 有限且 ≥ 0 | 百分比容差（`1` 表示 1%）；与 `rel_tolerance` 取较大者，即 `effective_rel = max(rel_tolerance, pct_tolerance / 100)` |
+| `null_equal` | 布尔值 | `false` | — | `false`：两侧都为空值也算差异；`true`：两侧都为空值视为相同。一侧为空、另一侧非空始终算差异 |
+| `decimal_places` | 整数或 `null` | `2` | 0–12，或 `null` | 比较前先按四舍五入（ROUND_HALF_UP）保留到该小数位；`null` 表示不预先舍入 |
+
+### 5.1 空值记号
+
+值单元格先去除首尾空白、全角转半角并转小写，若结果为以下记号之一则视为空值：
+`""`（空字符串）、`-`、`--`、`na`、`n/a`、`null`、`none`、`nan`、`nil`。
+
+### 5.2 数值解析
+
+- 能解析为数值的写法包括：普通整数/小数、千分位逗号（`1,234.56`）、全角数字（`１２．３`）、货币符号前缀（`¥`、`￥`、`$`、`€`、`£`）、会计括号负数（`(123.45)` 表示 `-123.45`）以及 Unicode 减号（`−`、`－`）。
+- 一对值都能解析为数值时按数值规则比较；任一侧不能解析为数值时按去首尾空白后的字符串比较。
+
+## 6. `explain`（归因配置）
+
+| 字段 | 类型 | 默认值 | 约束 | 说明 |
+|---|---|---|---|---|
+| `rules` | 字符串列表 | 全部 7 条规则 | 不能有未知规则或重复项 | 可选：`time_window`、`filter_membership`、`currency`、`dedup_key`、`grain`、`rounding`、`late_arrival` |
+| `top_k` | 整数 | `10` | 1–100 | 报告中最多展示的归因条目数 |
+| `cutoff` | 字符串或 `null` | `null` | ISO 8601 时间 | `late_arrival` 规则的对账截止时刻，例如 `"2026-11-01 23:59:00"` 或 `"2026-11-01T23:59:00"` |
+| `exchange_rates` | 映射（币种 → 浮点数） | `{}` | 汇率有限且 > 0；币种代码转大写 | `currency` 规则折算到基准币种用的汇率，如 `{USD: 7.1}` |
+| `base_currency` | 字符串或 `null` | `null` | 去除空白后转大写 | `currency` 规则的基准币种 |
+| `min_share` | 浮点数 | `0.6` | `0 < min_share <= 1` | `filter_membership` / `time_window` 判定差异集中的占比阈值 |
+| `rounding_cap` | 浮点数或 `null` | `null` | `> 0` | `rounding` 规则的绝对差额上限；`null` 时由引擎取 `max(0.5, 20 × abs_tolerance)` |
+| `boundary_minutes` | 整数 | `15` | 0–180 | `time_window` 规则中日切边界前后纳入考量的分钟数 |
+
+用 `recon-diff explain --diff-result FILE --config FILE` 重新归因时：配置文件里非空的 `left` / `right` 口径声明（时间列、时区、币种列、过滤条件）和整个 `explain` 段会覆盖 `diff-result.json` 中保存的上下文；`comparison` 仍沿用 `diff-result.json` 的快照。
+
+## 7. 完整示例
+
+```yaml
+version: 1
+
+left:
+  name: "BI 导出"
+  file: bi_export.csv
+  time_column: created_at
+  timezone: Asia/Shanghai
+  filters:
+    - "status in ('PAID','SHIPPED','REFUNDED')"
+  currency_column: currency
+  value_columns: [amount]
+
+right:
+  name: "数仓 ADS"
+  file: ads_export.xlsx
+  sheet: ads_gmv
+  time_column: pay_time
+  timezone: Asia/Shanghai
+  filters:
+    - "status in ('PAID','SHIPPED')"
+  currency_column: currency
+  value_columns: [pay_amount]
+
+key:
+  columns: [order_id]
+  mode: exact
+  normalize: [trim, width, case]
+
+comparison:
+  abs_tolerance: 0.01
+  rel_tolerance: 0.0
+  pct_tolerance: 0.0
+  null_equal: false
+  decimal_places: 2
+
+explain:
+  rules: [time_window, filter_membership, currency, dedup_key, grain, rounding, late_arrival]
+  top_k: 10
+  cutoff: "2026-11-01 23:59:00"
+  base_currency: CNY
+  exchange_rates:
+    USD: 7.1
+    EUR: 7.8
+  min_share: 0.6
+  rounding_cap: 0.5
+  boundary_minutes: 15
+```
+
+最小配置（只声明主键）：
+
+```yaml
+version: 1
+key:
+  columns: [order_id]
+```
+
+## 8. 退出码
+
+| 退出码 | 含义 |
+|---|---|
+| `0` | 两份报表无差异，或差异全部落在容差内 |
+| `1` | 存在差异（可用于 CI 门禁） |
+| `2` | 配置或输入错误（配置文件、参数、CSV/TSV/XLSX 读取等问题） |
