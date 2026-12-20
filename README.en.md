@@ -15,7 +15,7 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
-> **Status: v0.1.0 in development.** The core library is implemented: config validation and CSV / TSV / XLSX readers, key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, the attribution engine with 2 rules, and 20 reproducible synthetic reconciliation benchmarks (see the [Roadmap](#roadmap) for item-by-item status).
+> **Status: v0.1.0 in development.** The core library is implemented: config validation and CSV / TSV / XLSX readers, key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, the attribution engine with all 7 rules, and 20 reproducible synthetic reconciliation benchmarks (see the [Roadmap](#roadmap) for item-by-item status).
 > `recon-diff --help` and `--version` work today. The `compare` / `explain` / `init` subcommands are not wired to the library yet (they currently exit with code `2`; planned for D9), and the four report formats are planned for D8. **Command examples below show the target v0.1 interface**; real outputs will be filled in once the subcommands land.
 
 > Two reports differ by 160k, and most of the time the system is not broken — the definitions are.
@@ -105,11 +105,11 @@ The seven rules only claim differences they can explain. Candidates are ranked b
 |---|---|---|---|
 | `filter_membership` | Diff rows concentrate on one value of a low-cardinality categorical column (share ≥ `min_share`) that barely appears on the other side (≤ 2%) | removed / added | Implemented (D6) |
 | `time_window` | Removed / added rows concentrate in one hour, or fall within ±`boundary_minutes` of the 00:00 day boundary; or changed rows share a uniform non-zero time shift | removed / added / changed | Implemented (D6) |
-| `currency` | Changed rows have different currencies on each side, and all value columns match after converting to `base_currency` with `exchange_rates` | changed | Planned for D7 |
-| `dedup_key` | One side has more rows for the same key, and the extra rows are exact duplicates | removed / added | Planned for D7 |
-| `grain` | Both sides have rows for the same key but different row counts (e.g. one row vs many) with no exact duplicates, and the main amount totals match | removed / added | Planned for D7 |
-| `rounding` | Only changed rows exist, and every value column of each row differs by at most `rounding_cap` (default `max(0.5, 20 × abs_tolerance)`) | changed | Planned for D7 |
-| `late_arrival` | Diff row timestamps are later than the configured `cutoff` | removed / added | Planned for D7 |
+| `currency` | Changed rows have different currencies on each side, and all value columns match after converting to `base_currency` with `exchange_rates` | changed | Implemented (D7) |
+| `dedup_key` | One side has more rows for the same key, and the extra rows are exact duplicates | removed / added | Implemented (D7) |
+| `grain` | Both sides have rows for the same key but different row counts (e.g. one row vs many) with no exact duplicates, and the main amount totals match | removed / added | Implemented (D7) |
+| `rounding` | Every value column of each changed row differs by at most `rounding_cap` (default `max(0.5, 20 × abs_tolerance)`) | changed | Implemented (D7) |
+| `late_arrival` | Removed / added row timestamps are later than the configured `cutoff` | removed / added | Implemented (D7) |
 
 Definitions:
 
@@ -200,7 +200,7 @@ Target outputs of `compare --out DIR` (planned for D8; one result rendered four 
 .\.venv\Scripts\python.exe scripts\generate_benchmarks.py
 ```
 
-Current progress: the 2 implemented rules hit 6 cases (`case-01` / `11` / `16` → `filter_membership`, `case-02` / `12` / `17` → `time_window`), and `case-15` stays clean with no false positives. The hit matrix will be completed when the remaining 5 rules land in D7.
+Current progress: all 20 benchmark attribution checks pass (20/20) and all 7 rules are exercised by at least one case. The mixed cases `case-16` / `case-17` match the priority declared in `case.yaml`, `case-14` / `case-19` have no differences, and `case-15` stays clean with no false positives (100% residual).
 
 ## CI integration
 
@@ -251,8 +251,8 @@ Current progress: the 2 implemented rules hit 6 cases (`case-01` / `11` / `16` �
 - [x] Key normalization (`trim` / `width` / `case` / `number`) and composite keys (D3)
 - [x] Key matching: exact grouping + fuzzy pairing (rapidfuzz similarity ≥ 90, D4)
 - [x] Tolerance-aware comparison, diff engine (added / removed / changed), and 20 synthetic benchmarks (D5)
-- [x] Attribution engine with `filter_membership` and `time_window` rules (D6)
-- [ ] Remaining 5 attribution rules: `currency`, `dedup_key`, `grain`, `rounding`, `late_arrival` (D7)
+- [x] Attribution engine with the `filter_membership` and `time_window` rules (D6)
+- [x] Remaining 5 attribution rules (`currency`, `dedup_key`, `grain`, `rounding`, `late_arrival`) and 20/20 benchmark attribution hits (D7)
 - [ ] Four report formats: `report.md`, `report.html`, `diff.xlsx`, `diff-result.json` (D8)
 - [ ] CLI `compare` / `explain` / `init` wiring and exit codes 0 / 1 / 2 (D9)
 - [ ] End-to-end examples, final README pass, and demo assets (D10)

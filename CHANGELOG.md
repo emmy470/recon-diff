@@ -20,6 +20,9 @@
   （added / removed / changed 分类、多值列、`item_id`、两侧画像）、20 组合成对账基准（`case-01..20`）与 `scripts/generate_benchmarks.py`。
 - D6 归因引擎：`explain/`（规则注册表、候选排序、重叠裁剪、`top_k`、解释金额 / 解释率 / 残差），
   首批 2 条规则 `filter_membership`、`time_window`。
+- D7 归因规则补齐：`currency`（按汇率折算到基准币种后各值列一致）、`dedup_key`（同一主键一侧多出整行重复）、
+  `grain`（同一主键两侧行数不同但主金额合计一致）、`rounding`（变更行全部值列绝对差额不超过 `rounding_cap`）、
+  `late_arrival`（缺失 / 新增行时间晚于 `cutoff`）；7 条规则全部注册，20 组合成基准归因校验 20/20 命中。
 - 双语 README（`README.md` 简体中文 + `README.en.md` English）、`assets/logo.svg` 项目 Logo、
   统一的作者署名与致谢（GitHub `emmy470` ｜ Gitee `KingSleyF`）。
 
