@@ -1,0 +1,15 @@
+id: case-10-currency-multi
+title: 多币种不一致（2 行 EUR + 2 行 USD，按 7.8 / 7.1 折算后一致）
+anchor: false
+known_root_cause: 2 行左表 CNY（780.00 / 390.00）对右表 EUR（100.00 / 50.00，汇率 7.8），2 行左表 CNY（355.00 / 213.00）对右表 USD（50.00
+  / 30.00，汇率 7.1）；折算后金额完全一致，未折算差额 -1508.00。
+expected_rule: currency
+expected_rules:
+- currency
+expected_exit_code: 1
+expected_total_delta: -1508.0
+expected_abs_delta: 1508.0
+expected_diff:
+  added: 0
+  removed: 0
+  changed: 4

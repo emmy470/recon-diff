@@ -1,0 +1,15 @@
+id: case-07-dedup-duplicates
+title: 去重键不一致（右表 12 个主键各重复 1 行）
+anchor: false
+known_root_cause: 右表有 12 个 order_id 各出现 2 行（整行完全相同），左表各 1 行；按主键行数不一致整体判为缺失+新增，右表多出的 12 行合计贡献 +6615.03，行级绝对差额 19845.09。
+expected_rule: dedup_key
+expected_rules:
+- dedup_key
+expected_exit_code: 1
+expected_total_delta: 6615.03
+expected_abs_delta: 19845.09
+expected_diff:
+  added: 24
+  removed: 12
+  changed: 0
+notes: 重复键在状态/渠道/小时上分散，避免 filter_membership / time_window 误触发。

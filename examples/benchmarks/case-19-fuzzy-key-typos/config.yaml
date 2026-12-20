@@ -1,0 +1,42 @@
+version: 1
+left:
+  name: 左表（BI 导出）
+  file: left.csv
+  time_column: created_at
+  timezone: Asia/Shanghai
+  filters: []
+  currency_column: currency
+  value_columns:
+  - amount
+right:
+  name: 右表（数仓 ADS）
+  file: right.csv
+  time_column: created_at
+  timezone: Asia/Shanghai
+  filters: []
+  currency_column: currency
+  value_columns:
+  - amount
+key:
+  columns:
+  - order_id
+  mode: fuzzy
+  normalize:
+  - trim
+  - width
+  - case
+comparison:
+  abs_tolerance: 0.01
+  rel_tolerance: 0.0
+  null_equal: false
+  decimal_places: 2
+explain:
+  rules:
+  - time_window
+  - filter_membership
+  - currency
+  - dedup_key
+  - grain
+  - rounding
+  - late_arrival
+  top_k: 10

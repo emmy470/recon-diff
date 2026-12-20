@@ -1,0 +1,16 @@
+id: case-16-mixed-filter-rounding
+title: 混合归因：取消单过滤（15 行，-4500）+ 舍入差异（8 行，绝对 0.08）
+anchor: false
+known_root_cause: 左侧含 15 行 REFUNDED 被右表过滤（净差额 -4500.00）；另有 8 行 0.01 级舍入差异（净差额 0.00、绝对差额 0.08）。首要归因为 filter_membership，其次
+  rounding。
+expected_rule: filter_membership
+expected_rules:
+- filter_membership
+- rounding
+expected_exit_code: 1
+expected_total_delta: -4500.0
+expected_abs_delta: 4500.08
+expected_diff:
+  added: 0
+  removed: 15
+  changed: 8

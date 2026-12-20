@@ -1,0 +1,16 @@
+id: case-17-mixed-time-currency
+title: 混合归因：23 点截断（6 行，-2400）+ USD 币种（2 行，-1830）
+anchor: false
+known_root_cause: 右侧缺失 6 行 23:10-23:54 的订单（time_window，差额 -2400.00）；另有 2 行左表 CNY 对右表 USD（1420.00↔200.00、710.00↔100.00，汇率
+  7.1，currency，差额 -1830.00）。首要归因为 time_window，其次 currency。
+expected_rule: time_window
+expected_rules:
+- time_window
+- currency
+expected_exit_code: 1
+expected_total_delta: -4230.0
+expected_abs_delta: 4230.0
+expected_diff:
+  added: 0
+  removed: 6
+  changed: 2

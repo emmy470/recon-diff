@@ -1,0 +1,13 @@
+id: case-14-identical-clean
+title: 完全一致（30 行两侧无差异）
+anchor: false
+known_root_cause: 两侧 30 行完全一致，无任何差异。
+expected_rule: null
+expected_rules: []
+expected_exit_code: 0
+expected_total_delta: 0.0
+expected_abs_delta: 0.0
+expected_diff:
+  added: 0
+  removed: 0
+  changed: 0

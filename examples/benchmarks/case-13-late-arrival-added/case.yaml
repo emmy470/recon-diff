@@ -1,0 +1,15 @@
+id: case-13-late-arrival-added
+title: 迟到数据新增（右表多出 7 行 18-19 点订单，晚于截止 18:00）
+anchor: false
+known_root_cause: 对账截止时刻为 2026-11-01 18:00:00，右表比左表多出 7 行 created_at 落在 18:02-19:47 的迟到订单，合计差额 +2280.00；差异在 18 点
+  4 行、19 点 3 行，不构成单小时 ≥60% 集中。
+expected_rule: late_arrival
+expected_rules:
+- late_arrival
+expected_exit_code: 1
+expected_total_delta: 2280.0
+expected_abs_delta: 2280.0
+expected_diff:
+  added: 7
+  removed: 0
+  changed: 0

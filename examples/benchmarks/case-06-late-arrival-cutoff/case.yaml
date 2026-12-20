@@ -1,0 +1,15 @@
+id: case-06-late-arrival-cutoff
+title: 迟到数据（右表 20:00 截止，缺失 10 行 20-21 点订单）
+anchor: false
+known_root_cause: 对账截止时刻为 2026-11-01 20:00:00，左表 10 行 created_at 落在 20:05-21:53，右表缺失，合计差额 -3550.00；差异在 20 点与 21
+  点各 5 行（50%），不构成单小时集中。
+expected_rule: late_arrival
+expected_rules:
+- late_arrival
+expected_exit_code: 1
+expected_total_delta: -3550.0
+expected_abs_delta: 3550.0
+expected_diff:
+  added: 0
+  removed: 10
+  changed: 0
