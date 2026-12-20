@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 
+import pytest
 from typer.testing import CliRunner, Result
 
 from recon_diff import __version__
@@ -66,3 +67,52 @@ def test_commands_are_pending_in_skeleton() -> None:
 
     result = _invoke(["init"])
     assert result.exit_code == 2
+
+
+class _FakeStream:
+    def __init__(self, *, tty: bool, fail_reconfigure: bool = False) -> None:
+        self._tty = tty
+        self._fail = fail_reconfigure
+        self.encoding = "utf-8"
+        self.reconfigured: dict[str, object] | None = None
+
+    def isatty(self) -> bool:
+        return self._tty
+
+    def write(self, text: str) -> int:
+        return len(text)
+
+    def flush(self) -> None:
+        return None
+
+    def reconfigure(self, **kwargs: object) -> None:
+        self.reconfigured = kwargs
+        if self._fail:
+            raise OSError("reconfigure not supported")
+
+
+def test_err_console_handles_tty_and_non_tty(monkeypatch: pytest.MonkeyPatch) -> None:
+    from recon_diff import cli
+
+    monkeypatch.setattr(cli.sys, "stderr", _FakeStream(tty=True))
+    tty_console = cli._err_console()
+    assert tty_console.stderr is True
+
+    monkeypatch.setattr(cli.sys, "stderr", _FakeStream(tty=False))
+    pipe_console = cli._err_console()
+    assert pipe_console.stderr is True
+
+
+def test_main_reconfigures_stdio_and_invokes_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    from recon_diff import cli
+
+    out = _FakeStream(tty=False)
+    err = _FakeStream(tty=False, fail_reconfigure=True)
+    monkeypatch.setattr(cli.sys, "stdout", out)
+    monkeypatch.setattr(cli.sys, "stderr", err)
+    invoked: list[bool] = []
+    monkeypatch.setattr(cli, "app", lambda: invoked.append(True))
+    cli.main()
+    assert out.reconfigured == {"encoding": "utf-8", "errors": "replace"}
+    assert err.reconfigured == {"encoding": "utf-8", "errors": "replace"}
+    assert invoked == [True]
