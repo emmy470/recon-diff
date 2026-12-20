@@ -111,7 +111,7 @@ testpaths = ["tests"]
 addopts = "-ra -p no:cacheprovider"
 pythonpath = ["."]
 markers = [
-    "slow: 大文件 / 性能测试（默认不跳过，可用 -m 'not slow' 排除）",
+    "slow: 大文件 / 性能测试（CI 不带覆盖率单独运行，避免 coverage 追踪放大耗时；本地默认包含，可用 -m 'not slow' 排除）",
 ]
 
 [tool.coverage.run]
