@@ -49,10 +49,12 @@ dependencies = [
 [project.optional-dependencies]
 fuzzy = ["rapidfuzz>=3,<4"]
 duckdb = ["duckdb>=1.1,<2"]
+exe = ["pillow>=10", "pyinstaller>=6.22"]
 dev = [
     "build>=1.2",
     "duckdb>=1.1,<2",
     "mypy>=1.11",
+    "pillow>=10",
     "pytest>=8",
     "pytest-cov>=5",
     "rapidfuzz>=3,<4",
@@ -74,6 +76,8 @@ packages = ["src/recon_diff"]
 [tool.hatch.build.targets.sdist]
 include = [
     "/src/recon_diff",
+    "/assets",
+    "/packaging",
     "/tests",
     "/examples",
     "/scripts",

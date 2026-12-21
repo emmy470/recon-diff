@@ -1,0 +1,122 @@
+# 桌面版（Windows / Linux / macOS）
+
+`recon-diff` 提供独立的桌面窗口程序：**不需要安装 Python**，解压 / 下载后直接打开图形界面完成对账、查看差异与归因、导出四件套报告。界面与命令行共用同一套引擎、归因规则与口径，全程在本机读写文件，不发起网络请求、不收集遥测。
+
+## 下载与校验
+
+从 [GitHub Releases](https://github.com/emmy470/recon-diff/releases) 下载对应平台的文件（以下以 `0.3.0` 为例，实际文件名随版本号变化）：
+
+| 平台 | 文件 | 说明 |
+|---|---|---|
+| Windows 10 / 11 x64 | `recon-diff-0.3.0-windows-x86_64-gui.exe` | 双击打开图形界面，不弹控制台黑框 |
+| Windows 10 / 11 x64（命令行） | `recon-diff-0.3.0-windows-x86_64.exe` | 同一 Release 附带的控制台版，供批处理 / CI 使用 |
+| Linux x64 | `recon-diff-0.3.0-linux-x86_64-gui.tar.gz` | 解压得到可执行文件，需系统提供 Tk 运行库 |
+| macOS Apple Silicon | `recon-diff-0.3.0-macos-arm64-gui.tar.gz` | 解压得到 `recon-diff.app` |
+| macOS Intel | `recon-diff-0.3.0-macos-x86_64-gui.tar.gz` | 解压得到 `recon-diff.app` |
+
+同一 Release 附件还包含 `SHA256SUMS.txt`（汇总所有桌面产物的 SHA-256）。下载后建议校验：
+
+```powershell
+# Windows PowerShell
+Get-FileHash .\recon-diff-0.3.0-windows-x86_64-gui.exe -Algorithm SHA256
+```
+
+```shell
+# Linux
+sha256sum -c --ignore-missing SHA256SUMS.txt
+
+# macOS
+shasum -a 256 -c --ignore-missing SHA256SUMS.txt
+```
+
+## 使用方法
+
+1. 双击 `recon-diff-0.3.0-windows-x86_64-gui.exe`（Windows）或 `recon-diff.app`（macOS）；Linux 解压后在终端执行一次 `./recon-diff-0.3.0-linux-x86_64-gui`（或创建桌面快捷方式）。
+2. 在窗口顶部选择或填写左侧报表、右侧报表、配置文件（可选）、主键列与值列、容差、主键模式与引擎。CSV / TSV / XLSX 直接可选；Parquet 与 `.duckdb` / `.ddb` 也可选，数据库需填写表名或视图名。
+3. 点击「开始对账」（快捷键 `F5` 或 `Ctrl+Enter`）。完成后看板展示 6 张卡片：差异合计 / 新增 / 缺失 / 变更 / 总差额 / 解释率，并给出差异行构成比例条。
+4. 在「归因结论」标签页查看按解释金额排序的候选归因与残差；在「差异清单」标签页搜索、按类型过滤，选中任意一行可在右侧详情面板查看指标块、说明与证据 JSON。
+5. 点击「导出四件套…」（`Ctrl+E`）选择输出目录，写出 `report.md`、`report.html`、`diff.xlsx`、`diff-result.json`；点击「打开 HTML 报告」用系统默认浏览器查看单文件报告。
+
+也可以用命令行带参数打开同一个界面：
+
+```shell
+recon-diff gui --left examples/gmv-recon/left.csv --right examples/gmv-recon/right.csv --config examples/gmv-recon/config.yaml
+```
+
+`recon-diff gui --check-runtime` 检查图形运行环境（Tk 与打包资源），`recon-diff gui --self-test` 用内置夹具在真实 Tk 窗口里走通「对账 → 看板 → 归因 / 差异详情 → 过滤 → 复制 → 导出 → 打开报告 → 生成模板」全流程；两者成功时退出码为 `0`。打包后的桌面程序同样支持 `--version`、`--left`、`--right`、`--config`、`--check-runtime` 与 `--self-test`。
+
+## 无黑框与控制台说明
+
+- Windows 的 GUI 版是 Windows GUI 子系统程序（PE subsystem = 2），双击只出现窗口，不会弹出黑色命令行窗口；命令行版是控制台子系统程序（PE subsystem = 3），两者分开命名。
+- 启动失败时 GUI 版不静默消失：会写入诊断日志并向用户显示错误信息。日志位置：
+  - Windows：`%LOCALAPPDATA%\recon-diff\startup-error.log`
+  - macOS：`~/Library/Logs/recon-diff/startup-error.log`
+  - Linux：`$XDG_STATE_HOME/recon-diff/startup-error.log`（未设置时为 `~/.local/state/recon-diff/startup-error.log`）
+
+## 平台说明与已知限制
+
+### Windows
+
+- 未购买代码签名证书，首次运行可能出现 SmartScreen 提示：点击「更多信息」→「仍要运行」，并对照 `SHA256SUMS.txt` 核对哈希。
+- GUI 版只带窗口子系统；需要在 PowerShell / 计划任务里调用时使用同版本的 `-x86_64.exe` 命令行版。
+
+### macOS
+
+- 发行包未做 Apple 开发者签名与公证，首次打开可能被 Gatekeeper 拦截：在 Finder 中右键点击 `recon-diff.app` →「打开」→ 确认打开；或在终端执行 `xattr -dr com.apple.quarantine /path/to/recon-diff.app` 后再打开。
+- Apple Silicon 与 Intel 分别构建（`arm64` / `x86_64`），不提供通用二进制；请按「关于本机」选择对应包。
+
+### Linux
+
+- 仅提供 x86_64 版本，需要系统提供 Tk 8.6 运行库：Debian / Ubuntu 执行 `sudo apt-get install -y libtk8.6`，Fedora / RHEL 执行 `sudo dnf install -y tk`。
+- 无显示环境（服务器 / CI）可用 `xvfb-run -a ./recon-diff-0.3.0-linux-x86_64-gui --self-test` 做冒烟验证。
+
+### 通用
+
+- 桌面发行版在构建时安装了 `[exe,fuzzy,duckdb]`：内置 fuzzy 主键匹配与 Parquet / DuckDB 读取能力，无需另装 Python。
+- 桌面版不会上传数据，也不提供自动更新；新版本请回到 Releases 页面下载并再次核对 `SHA256SUMS.txt`。
+
+## 从源码构建
+
+PyInstaller 不支持交叉编译，三个平台需在对应宿主系统上原生构建。仓库工作流 [.github/workflows/desktop-build.yml](../.github/workflows/desktop-build.yml) 在推送 `v*` tag 或手动触发时执行四目标构建：
+
+| 目标 | Runner | Artifact |
+|---|---|---|
+| Windows x64 | `windows-latest` | `desktop-windows-x86_64`（GUI exe + CLI exe + `SHA256SUMS-windows-x86_64.txt`） |
+| Linux x64 | `ubuntu-22.04` | `desktop-linux-x86_64`（`-gui.tar.gz` + 清单；另在 Ubuntu 22.04 / 24.04 上 `verify-linux` 复验） |
+| macOS arm64 | `macos-15` | `desktop-macos-arm64`（`recon-diff.app` 的 tar.gz + 清单） |
+| macOS x86_64 | `macos-15-intel` | `desktop-macos-x86_64` |
+
+本地构建步骤：
+
+```shell
+python -m pip install -e ".[exe]"
+python scripts/build-desktop.py
+```
+
+- 默认输出到 `dist/desktop/`，可用 `--output-dir` 指定目录；脚本拒绝覆盖已存在的产物。
+- `[exe]` 仅在构建期需要：`pillow>=10`（生成图标）与 `pyinstaller>=6.22`；运行期依赖全部打包进可执行文件。
+- Windows 产物：`recon-diff-<version>-windows-x86_64-gui.exe`（GUI 子系统）与 `recon-diff-<version>-windows-x86_64.exe`（控制台子系统），并校验 PE subsystem 与 `--version`。
+- Linux 产物：`recon-diff-<version>-linux-x86_64-gui.tar.gz`，单成员 tar.gz，解压后权限 `755`。
+- macOS 产物：`recon-diff-<version>-macos-<arch>-gui.tar.gz`，包含 `recon-diff.app`（`CFBundleIdentifier` 为 `io.github.emmy470.recon-diff`，启用高分辨率）。
+- 每个平台生成 `SHA256SUMS-<system>-<arch>.txt`。
+
+### 图标与品牌资源
+
+矢量源文件是 `assets/logo.svg`；`scripts/generate_logo.py` 用 Pillow 按同一几何重绘并输出全部位图资产（无需 SVG 工具链）：
+
+```shell
+python scripts/generate_logo.py
+```
+
+| 输出 | 用途 |
+|---|---|
+| `assets/logo.png`（512×512） | README / 文档展示 |
+| `src/recon_diff/assets/icon.png`（256×256）与 `icon.ico`（16–256 多尺寸） | 窗口图标，随 wheel 分发 |
+| `packaging/recon-diff.ico` | Windows exe 图标 |
+| `packaging/recon-diff.icns` | macOS `.app` 图标（含 512 / 256 / 128 / 64 / 32 / 16） |
+
+## 发布流程（维护者）
+
+1. 推送 annotated tag `vX.Y.Z`，`desktop-build.yml` 自动构建四目标并上传 artifact（含各平台 `SHA256SUMS-*.txt`）。
+2. 创建 GitHub Release（`publish.yml` 会把 wheel / sdist 发布到 PyPI 并附到 Release）。
+3. 在该 tag 的 `desktop-build.yml` 运行成功后，手动触发 [.github/workflows/attach-desktop-release.yml](../.github/workflows/attach-desktop-release.yml)，输入 `tag` 与该次构建的 `desktop_run`（运行 ID）：工作流校验 annotated tag、构建运行、artifact digest 与各平台清单，下载并汇总生成 `SHA256SUMS.txt`，上传全部桌面产物到 Release，再逐个核对附件的 digest 与大小。

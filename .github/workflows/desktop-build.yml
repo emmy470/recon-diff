@@ -1,0 +1,164 @@
+name: desktop build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: x64
+
+      - name: Build standalone applications
+        run: |
+          python -m pip install ".[exe,fuzzy,duckdb]"
+          python scripts/build-desktop.py
+
+      - name: Verify packaged GUI and CLI
+        run: |
+          $gui = Get-ChildItem dist/desktop/*-gui.exe
+          $cli = Get-ChildItem dist/desktop/*.exe | Where-Object Name -NotLike '*-gui.exe'
+          $process = Start-Process -FilePath $gui.FullName -ArgumentList '--check-runtime' -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { Write-Error "GUI --check-runtime failed with $($process.ExitCode)"; exit 3 }
+          $process = Start-Process -FilePath $gui.FullName -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { Write-Error "GUI --self-test failed with $($process.ExitCode)"; exit 4 }
+          & $cli.FullName --version
+          if ($LASTEXITCODE -ne 0) { exit 5 }
+          $out = Join-Path $env:RUNNER_TEMP 'recon-diff-smoke'
+          & $cli.FullName compare --left examples/gmv-recon/left.csv --right examples/gmv-recon/right.csv --config examples/gmv-recon/config.yaml --out $out --format json
+          $code = $LASTEXITCODE
+          Write-Output "gmv compare exit code: $code"
+          if ($code -ne 1) { exit 6 }
+          & $cli.FullName init --output (Join-Path $out 'template.yaml')
+          if ($LASTEXITCODE -ne 0) { exit 7 }
+          exit 0
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows-x86_64
+          path: |
+            dist/desktop/*.exe
+            dist/desktop/SHA256SUMS-windows-x86_64.txt
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: x64
+
+      - name: Build standalone GUI
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libtk8.6 xvfb xauth
+          python -m pip install ".[exe,fuzzy,duckdb]"
+          python scripts/build-desktop.py
+
+      - name: Verify packaged GUI
+        run: |
+          set -euo pipefail
+          cd dist/desktop
+          archive=$(basename ./*.tar.gz)
+          tar -xzf "$archive"
+          app=$(basename "$archive" .tar.gz)
+          test "$(stat -c '%a' "$app")" = 755
+          xvfb-run -a env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV PATH=/nonexistent "./$app" --check-runtime
+          xvfb-run -a env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV PATH=/nonexistent "./$app" --self-test
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux-x86_64
+          path: |
+            dist/desktop/*.tar.gz
+            dist/desktop/SHA256SUMS-linux-x86_64.txt
+          if-no-files-found: error
+
+  verify-linux:
+    name: verify linux (${{ matrix.os }})
+    needs: linux
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-linux-x86_64
+          path: dist
+
+      - name: Install runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libtk8.6 xvfb xauth fonts-noto-cjk
+
+      - name: Verify packaged archive and GUI workflow
+        run: |
+          set -euo pipefail
+          cd dist
+          archive=$(basename ./*.tar.gz)
+          tar -tzf "$archive" > members
+          test "$(wc -l < members)" -eq 1
+          tar -xzf "$archive"
+          app=$(head -n 1 members)
+          test "$(stat -c '%a' "$app")" = 755
+          sha256sum -c --ignore-missing SHA256SUMS-linux-x86_64.txt
+          xvfb-run -a env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV PATH=/nonexistent "./$app" --check-runtime
+          xvfb-run -a env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV PATH=/nonexistent "./$app" --self-test
+
+  macos:
+    name: macos (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build standalone GUI
+        run: |
+          python -m pip install ".[exe,fuzzy,duckdb]"
+          python scripts/build-desktop.py
+
+      - name: Verify packaged app bundle
+        run: |
+          set -euo pipefail
+          cd dist/desktop
+          archive=$(basename ./*.tar.gz)
+          tar -xzf "$archive"
+          test -d recon-diff.app
+          app="recon-diff.app/Contents/MacOS/recon-diff-gui"
+          test -x "$app"
+          env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV "./$app" --check-runtime
+          env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV "./$app" --self-test
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-macos-${{ matrix.arch }}
+          path: |
+            dist/desktop/*.tar.gz
+            dist/desktop/SHA256SUMS-macos-${{ matrix.arch }}.txt
+          if-no-files-found: error
