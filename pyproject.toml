@@ -114,7 +114,9 @@ warn_unused_ignores = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra -p no:cacheprovider"
+# Windows 的 python-build-standalone Tk 在 pytest fd 捕获反复暂停/恢复时会偶发读不到
+# Tcl 库（同 matplotlib#29119）；仓库测试只用 capsys，统一走 sys 捕获可稳定创建 Tk。
+addopts = "-ra -p no:cacheprovider --capture=sys"
 pythonpath = ["."]
 markers = [
     "slow: 大文件 / 性能测试（CI 不带覆盖率单独运行，避免 coverage 追踪放大耗时；本地默认包含，可用 -m 'not slow' 排除）",

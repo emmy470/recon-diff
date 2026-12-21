@@ -60,7 +60,7 @@ def test_version_flag() -> None:
 def test_help_lists_commands() -> None:
     result = _invoke(["--help"])
     assert result.exit_code == 0
-    for command in ("compare", "explain", "init"):
+    for command in ("compare", "explain", "init", "gui"):
         assert command in _plain(result.stdout)
 
 
@@ -547,3 +547,76 @@ def test_main_reconfigures_stdio_and_invokes_app(monkeypatch: pytest.MonkeyPatch
     assert out.reconfigured == {"encoding": "utf-8", "errors": "replace"}
     assert err.reconfigured == {"encoding": "utf-8", "errors": "replace"}
     assert invoked == [True]
+
+
+def test_gui_command_check_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
+    from recon_diff import gui as gui_module
+
+    monkeypatch.setattr(gui_module, "gui_runtime_check", lambda: "8.6.test")
+    result = _invoke(["gui", "--check-runtime"])
+    assert result.exit_code == 0
+    assert "Tkinter 8.6.test 可用" in _plain(result.stdout)
+
+
+def test_gui_command_passes_paths_and_exit_code(monkeypatch: pytest.MonkeyPatch) -> None:
+    from recon_diff import gui as gui_module
+
+    calls: list[tuple[str, str, str]] = []
+
+    def fake_run_gui(*, left: str = "", right: str = "", config: str = "") -> int:
+        calls.append((left, right, config))
+        return 3
+
+    monkeypatch.setattr(gui_module, "run_gui", fake_run_gui)
+    result = _invoke(["gui", "--left", "L", "--right", "R", "--config", "C"])
+    assert result.exit_code == 3
+    assert calls == [("L", "R", "C")]
+
+
+def test_gui_command_defaults_to_empty_paths(monkeypatch: pytest.MonkeyPatch) -> None:
+    from recon_diff import gui as gui_module
+
+    calls: list[tuple[str, str, str]] = []
+
+    def fake_run_gui(*, left: str = "", right: str = "", config: str = "") -> int:
+        calls.append((left, right, config))
+        return 0
+
+    monkeypatch.setattr(gui_module, "run_gui", fake_run_gui)
+    result = _invoke(["gui"])
+    assert result.exit_code == 0
+    assert calls == [("", "", "")]
+
+
+def test_gui_command_reports_missing_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
+    import builtins
+
+    real_import = builtins.__import__
+
+    def fake_import(
+        name: str,
+        globals_: object = None,
+        locals_: object = None,
+        fromlist: object = (),
+        level: int = 0,
+    ) -> object:
+        if name == "recon_diff" and fromlist and "gui" in fromlist:
+            raise ImportError("No module named 'tkinter'")
+        return real_import(name, globals_, locals_, fromlist, level)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    result = _invoke(["gui"])
+    assert result.exit_code == 2
+    assert "Tkinter" in result.output
+
+
+def test_gui_command_reports_launch_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    from recon_diff import gui as gui_module
+
+    def boom(**_kwargs: object) -> int:
+        raise RuntimeError("Tk 初始化失败")
+
+    monkeypatch.setattr(gui_module, "run_gui", boom)
+    result = _invoke(["gui"])
+    assert result.exit_code == 2
+    assert "无法启动图形界面" in result.output
