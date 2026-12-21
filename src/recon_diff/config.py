@@ -18,6 +18,7 @@ from recon_diff.models import DEFAULT_RULES, ExplainContext, ExplainSettings
 NormalizeOp = Literal["trim", "width", "case", "number"]
 NORMALIZE_OPS: tuple[str, ...] = ("trim", "width", "case", "number")
 KEY_MODES: tuple[str, ...] = ("exact", "fuzzy")
+ENGINE_MODES: tuple[str, ...] = ("auto", "memory", "stream")
 
 
 def _validate_timezone(value: str | None) -> str | None:
@@ -227,6 +228,7 @@ class ReconConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     version: Literal[1] = 1
+    engine: Literal["auto", "memory", "stream"] = "auto"
     left: SideConfig = Field(default_factory=SideConfig)
     right: SideConfig = Field(default_factory=SideConfig)
     key: KeyConfig | None = None
@@ -309,6 +311,7 @@ class CompareOptions:
     decimal_places: int | None = 2
     explain: ExplainSettings = field(default_factory=ExplainSettings)
     explain_enabled: bool = True
+    engine: str = "auto"
 
 
 def resolve_compare_options(
@@ -318,6 +321,7 @@ def resolve_compare_options(
     right: Path,
     left_table: str | None = None,
     right_table: str | None = None,
+    engine: str | None = None,
     key: list[str] | None = None,
     value: list[str] | None = None,
     abs_tolerance: float | None = None,
@@ -407,6 +411,12 @@ def resolve_compare_options(
     else:
         right_source_table = right_cfg.table
 
+    engine_value: str = config.engine if config else "auto"
+    if engine is not None:
+        engine_value = engine.strip().lower()
+    if engine_value not in ENGINE_MODES:
+        raise ConfigError(f"engine 只能是 {' / '.join(ENGINE_MODES)}，收到: {engine_value}")
+
     return CompareOptions(
         left_file=Path(left),
         right_file=Path(right),
@@ -439,6 +449,7 @@ def resolve_compare_options(
         decimal_places=comparison.decimal_places,
         explain=explain_settings,
         explain_enabled=not no_explain,
+        engine=engine_value,
     )
 
 

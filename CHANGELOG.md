@@ -7,6 +7,13 @@
 
 ### Added
 
+- D16 大文件流式精确对账引擎：新增 `src/recon_diff/compare/streaming.py`（分块读取 CSV / TSV /
+  Parquet / DuckDB 表或视图 → 临时 DuckDB 暂存 → 按归一化主键排序归并），复用内存引擎的重复键配对、
+  容差 / 空值 / 舍入、`item_id`、双侧画像与金额口径；配置新增 `engine: auto | memory | stream`，CLI
+  新增 `--stream` / `--no-stream`；`auto` 在 exact 主键、两侧均为可流式后缀、两文件合计 ≥ 32 MiB
+  且可导入 `duckdb` 时启用，否则回退内存；`fuzzy` 与 XLSX 保持内存路径并明确报错；新增
+  `tests/test_streaming.py`（20 组合成基准 exact 用例、编码 / 分隔符 / 多行字段 / 错误路径、
+  `engine` 与 CLI 覆盖、20 万行合成 CSV 慢测）。
 - D15 DuckDB 只读适配：`read_table` 新增 `.parquet` 直接读取与 `.duckdb` / `.ddb` 数据库表 / 视图读取
   （可选依赖 `recon-diff[duckdb]`，未安装时给出 `pip install "recon-diff[duckdb]"` 提示）；配置新增
   `left.table` / `right.table` 与 CLI `--left-table` / `--right-table`；数据库以 `read_only=True` 且
@@ -28,6 +35,12 @@
 
 ### Changed
 
+- GitHub Action 安装本包时改为 `[fuzzy,duckdb]`，并同步 `action.yml` 输入说明与
+  `docs/github-action.md`，使 Parquet / DuckDB（经配置 `left.table` / `right.table`）与流式引擎可在
+  Action 中使用（`v0.1.0` 标签保持不变）；Action 暂不新增 `left_table` / `right_table` 输入。
+- 中英文 README、`docs/config.md`、`docs/faq.md` / `docs/faq.en.md`、配置模板与 `tests/test_docs.py`
+  同步 v0.2 的 DuckDB / Parquet 与流式引擎说明；保持中英文 README 各 15 个 H2、FAQ 各 14 问，
+  并如实标注 v0.2 功能已在 `main` 完成、版本号与发布待确认。
 - 中英文 README 的常见问题与文档索引补充完整 FAQ、英文长文、反馈指南与运营手册入口，并如实说明
   当前暂无外部公开用户案例。
 - `CONTRIBUTING.md` 增加反馈渠道、Issue 表单与运营文档约定。

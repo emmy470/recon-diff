@@ -52,9 +52,12 @@ class LoadedTable:
     sheets: list[str] = field(default_factory=list)
     bom: bool = False
     table: str | None = None
+    total_rows: int | None = None
 
     @property
     def row_count(self) -> int:
+        if self.total_rows is not None:
+            return int(self.total_rows)
         return int(len(self.frame))
 
     def meta(self) -> dict[str, Any]:

@@ -1,6 +1,6 @@
 # 常见问题（FAQ）
 
-本页汇总 `recon-diff` v0.1.0 的常见问题，覆盖隐私边界、输入格式、归因口径、性能、CI 集成与反馈方式。字段与默认值以 [配置说明](config.md) 为准，GitHub Action 细节见 [GitHub Action 指南](github-action.md)，完整背景见长文[两张报表对不上时，先分清“差在哪”和“为什么差”](articles/why-reports-disagree.zh.md)。English version: [FAQ (English)](faq.en.md).
+本页汇总 `recon-diff` 的常见问题（当前正式版 `0.1.0`；v0.2 的 DuckDB / Parquet 与流式功能已在 `main` 完成、待确认发布），覆盖隐私边界、输入格式、归因口径、性能、CI 集成与反馈方式。字段与默认值以 [配置说明](config.md) 为准，GitHub Action 细节见 [GitHub Action 指南](github-action.md)，完整背景见长文[两张报表对不上时，先分清“差在哪”和“为什么差”](articles/why-reports-disagree.zh.md)。English version: [FAQ (English)](faq.en.md).
 
 ## 数据会上传到云端吗？隐私边界是什么？
 
@@ -15,15 +15,16 @@
 
 ## 支持哪些输入格式、编码与 Excel 多工作表？
 
-支持 CSV、TSV 与 Excel（`.xlsx`）。
+支持 CSV、TSV 与 Excel（`.xlsx`）；v0.2 起（已在 `main` 完成、待发布）新增 `.parquet` 文件，以及 `.duckdb` / `.ddb` 数据库中的表或视图。
 
 - 所有单元格按字符串读入，不做隐式数值或日期转换；空单元格保留为空字符串 `""`。XLSX 的数值单元格会转成最短十进制字符串（如 `12.3`、`100`）。
+- Parquet 与 DuckDB 表 / 视图同样统一转换为字符串（`NULL` → `""`，布尔 → `true` / `false`，`DECIMAL` 保留标度，日期时间用 ISO 形式），需要安装可选依赖 `pip install "recon-diff[duckdb]"`；数据库表 / 视图通过 `left.table` / `right.table` 或 `--left-table` / `--right-table` 指定（只接受表名或 `schema.table`，不执行任意 SQL）；数据库以只读方式打开并禁用外部访问。
 - CSV / TSV 自动编码探测顺序：UTF-8 BOM → `utf-8-sig`；UTF-16 BOM → `utf-16`；严格 UTF-8 可解码 → `utf-8`；GB18030（兼容 GBK / GB2312）可解码 → `gb18030`；都不行则报错并要求显式指定 `encoding`。
 - 分隔符自动判断：`.tsv` 默认制表符、`.csv` 默认逗号，表头中 `,`、`\t`、`;`、`|` 出现次数严格更多的候选会覆盖默认值。
 - 表头后的每行字段数必须与表头一致；多了或少了都会报 `InputError` 并指出行号。空表头、`Unnamed: N` 占位列名与重复列名也会直接报错。
 - XLSX 默认读取第一个工作表；可用 `left.sheet` / `right.sheet` 指定工作表名称或 0 起始索引，找不到时错误信息会列出可用工作表名。空工作表、空表头、重复表头与损坏文件都会报错。
 
-CSV 与 XLSX 没有做类型推断：金额、日期是否相等由后续归一化与比较逻辑决定。
+CSV、XLSX、Parquet 与 DuckDB 数据源都没有做业务类型推断：金额、日期是否相等由后续归一化与比较逻辑决定。v0.2 的流式引擎支持 CSV / TSV / Parquet / DuckDB 表或视图（仅 exact 主键）；XLSX 与 `fuzzy` 仍使用内存引擎。
 
 ## 归因结果准吗？是自动判决吗？
 
@@ -79,7 +80,7 @@ v0.1.0 内置 7 条规则：
 
 v0.1 的验收目标是 100 万行 × 2 文件（5 列）exact 模式 `<= 3 分钟`；开发机上的 100 万行 exact 性能测试约 14 秒。这个数字只代表该开发机和该测试数据，不作为普遍性能承诺；实际耗时取决于机器、列数、主键分布与规则配置。
 
-v0.1 使用 pandas 在内存中处理，不是流式引擎，也没有固定文件大小上限：可用内存、列数与行数共同决定能否跑动。大文件建议先减少无关列、确认可用内存，或把数据拆分后分批对账；`fuzzy` 模式需要两两相似度计算，通常更慢。v0.2 计划引入只读 DuckDB（从 Parquet 起步）与大文件流式处理。
+v0.1 使用 pandas 在内存中处理，没有固定文件大小上限：可用内存、列数与行数共同决定能否跑动。v0.2（已在 `main` 完成、待发布）新增流式精确引擎：分块读取 CSV / TSV / Parquet / DuckDB 表，暂存到临时 DuckDB 后按归一化主键排序归并，不要求两侧全表同时驻留内存；可用 `--stream` 或配置 `engine: stream` 强制启用，`engine: auto` 在 exact 主键、两侧为可流式格式、两文件合计 ≥ 32 MiB 且已安装 `duckdb` 时自动选择流式。20 万行合成 CSV 慢测通过（仅作回归验证）。`fuzzy` 与 XLSX 仍使用内存引擎；大文件建议减少无关列、确认可用内存或分批处理，`fuzzy` 模式需要两两相似度计算，通常更慢。
 
 ## 支持哪些 Python 版本和平台？怎么安装？
 
@@ -90,7 +91,7 @@ pipx install recon-diff
 recon-diff --version
 ```
 
-也可以 `uv tool install recon-diff` 或 `pip install recon-diff`；需要 fuzzy 主键匹配时安装 `pip install "recon-diff[fuzzy]"`。GitHub Action 会在 runner 中自行安装本包与 `[fuzzy]` 依赖，不要求仓库事先安装。
+也可以 `uv tool install recon-diff` 或 `pip install recon-diff`；需要 fuzzy 主键匹配时安装 `pip install "recon-diff[fuzzy]"`，需要 Parquet / DuckDB / 流式能力时安装 `pip install "recon-diff[duckdb]"`。GitHub Action 会在 runner 中自行安装本包与 `[fuzzy,duckdb]` 依赖（自 v0.2 起；`v0.1.0` 标签仍只安装 `[fuzzy]`），不要求仓库事先安装。
 
 仓库 CI 在 Ubuntu / Windows × Python 3.11 / 3.12 上运行单测与打包冒烟；Action 自测覆盖 Ubuntu / Windows / macOS。Windows PowerShell 的续行符是反引号 `` ` ``（macOS / Linux 用 `\`）；CSV / TSV 的 GBK（GB18030）编码可以自动探测，也可以在 `left.encoding` / `right.encoding` 中显式指定。详细文档目前以简体中文为主，英文入口见 [README.en.md](../README.en.md) 与 [English FAQ](faq.en.md)。
 
@@ -134,7 +135,7 @@ recon-diff --version
 
 所有配置层级都禁止未知字段（pydantic `extra="forbid"`）：拼错字段名、类型错误或非法取值会直接抛出 `ConfigError`，错误信息形如 `字段路径: 原因`，CLI 打印提示并以退出码 `2` 结束，不会悄悄回退默认值。
 
-参数优先级是 **CLI 显式参数 > 配置文件 > 内置默认值**：`--key` 整体覆盖 `key.columns`，`--value` 整体覆盖值列（左右同名），`--key-mode` 覆盖 `key.mode`，`--trim` / `--ignore-case` / `--normalize-width` 与配置中的 `normalize` 合并去重。`left.file` / `right.file` 只作说明用途，实际读取路径始终由 `--left` / `--right` 决定。
+参数优先级是 **CLI 显式参数 > 配置文件 > 内置默认值**：`--key` 整体覆盖 `key.columns`，`--value` 整体覆盖值列（左右同名），`--key-mode` 覆盖 `key.mode`，`--stream` / `--no-stream` 覆盖 `engine`（`stream` / `memory`），`--left-table` / `--right-table` 覆盖 `left.table` / `right.table`，`--trim` / `--ignore-case` / `--normalize-width` 与配置中的 `normalize` 合并去重。`left.file` / `right.file` 只作说明用途，实际读取路径始终由 `--left` / `--right` 决定。
 
 用 `recon-diff explain --diff-result FILE --config FILE` 重新归因时，配置里非空的 `left` / `right` 口径声明（时间列、时区、币种列、过滤条件）与整个 `explain` 段会覆盖 `diff-result.json` 中的上下文；`comparison` 仍沿用 `diff-result.json` 的快照。
 

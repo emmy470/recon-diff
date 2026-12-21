@@ -17,7 +17,7 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
-> **Status: v0.1.0 is published on PyPI and GitHub Releases.** The core library and CLI are available: config validation and CSV / TSV / XLSX readers, key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, the attribution engine with all 7 rules, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` subcommands with exit codes `0` / `1` / `2`, 2 standalone reconciliation examples, 20 reproducible synthetic benchmarks, and a composite GitHub Action (reconcile + job summary + four-file artifact + PR comment; see the [Roadmap](#roadmap)).
+> **Status: v0.1.0 is published on PyPI and GitHub Releases; v0.2 features (D15–D16) are implemented on `main` and await release confirmation.** The core library and CLI are available: config validation and CSV / TSV / XLSX readers, key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, the attribution engine with all 7 rules, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` subcommands with exit codes `0` / `1` / `2`, 2 standalone reconciliation examples, 20 reproducible synthetic benchmarks, and a composite GitHub Action (reconcile + job summary + four-file artifact + PR comment; see the [Roadmap](#roadmap)). On top of v0.1, v0.2 adds read-only DuckDB adapters (Parquet and `.duckdb` / `.ddb` tables or views, via `recon-diff[duckdb]`) and a streaming exact-key engine (`engine: auto | memory | stream` or `--stream/--no-stream`; fuzzy keys and XLSX stay on the in-memory path).
 > Install with `pipx install recon-diff` ([PyPI project page](https://pypi.org/project/recon-diff/)); release records: [GitHub Release v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0).
 
 > Two reports differ by 160k, and most of the time the system is not broken — the definitions are.
@@ -39,7 +39,7 @@ Or with uv:
 uv tool install recon-diff
 ```
 
-You can also install into the current environment with `pip install recon-diff`; install `pip install "recon-diff[fuzzy]"` if you need fuzzy key matching.
+You can also install into the current environment with `pip install recon-diff`; install `pip install "recon-diff[fuzzy]"` if you need fuzzy key matching; v0.2 Parquet / DuckDB reading and streaming require the extra `pip install "recon-diff[duckdb]"` (available from the `main` source tree until v0.2.0 is released; the latest PyPI release remains 0.1.0).
 
 From source (Windows PowerShell):
 
@@ -95,11 +95,13 @@ All three subcommands are wired to the library: `compare` reconciles and attribu
 
 | Command | Purpose | Key options |
 |---|---|---|
-| `recon-diff compare` | Read both reports, align by key, diff and attribute | `--left` `--right` `--config` `--key` `--value` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--key-mode exact\|fuzzy` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` `--no-explain` |
+| `recon-diff compare` | Read both reports, align by key, diff and attribute | `--left` `--right` `--config` `--key` `--value` `--left-table` `--right-table` `--stream/--no-stream` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--key-mode exact\|fuzzy` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` `--no-explain` |
 | `recon-diff explain` | Re-run attribution on an existing `diff-result.json` with a different config | `--diff-result FILE` `--config FILE` `--format text\|md\|json` `--out DIR` |
 | `recon-diff init` | Generate a `recon-diff.yaml` config template | `--output FILE` (default `recon-diff.yaml`) `--force` |
 
 `--format` only affects standard output (`text` terminal summary, `md` Markdown, `json` the complete `diff-result.json`-shaped payload), while `--out DIR` always writes the four files. `--null-equal` / `--no-null-equal` keep the config or default when omitted and override it when passed explicitly.
+
+Since v0.2, `compare` also supports `--stream` / `--no-stream` (overriding `engine`) and `--left-table` / `--right-table` (selecting a table or view in `.duckdb` / `.ddb`). With `engine: auto`, exact keys, streamable formats on both sides, a combined file size of at least 32 MiB, and an importable `duckdb` select streaming automatically; otherwise the in-memory engine is used. Streaming supports exact keys only, so use the in-memory engine for fuzzy keys and XLSX.
 
 ## Attribution rules
 
@@ -128,6 +130,7 @@ Definitions:
 
 ```yaml
 version: 1
+engine: auto
 
 left:
   name: "BI 导出"
@@ -260,9 +263,9 @@ steps:
 
 **Is my data uploaded to the cloud?** No. The core workflow makes zero network requests; all reads and writes happen locally.
 
-**How large can the files be?** v0.1 target: 1M rows × 2 files (5 columns) in exact mode in ≤ 3 minutes; the exact-mode 1M-row performance test takes about 14 seconds on the development machine (for reference only). v0.2 adds DuckDB / streaming.
+**How large can the files be?** v0.1 target: 1M rows × 2 files (5 columns) in exact mode in ≤ 3 minutes; the exact-mode 1M-row performance test takes about 14 seconds on the development machine (for reference only). v0.2 (implemented on `main`, awaiting release) adds a streaming exact-key engine: it reads CSV / TSV / Parquet / DuckDB tables in chunks, stages rows in a temporary DuckDB database, and merges by normalized key without keeping both full tables in memory. Force it with `--stream` or `engine: stream`; `auto` selects it when keys are exact, both sides are streamable formats, combined size is at least 32 MiB, and `duckdb` is importable. A 200k-row synthetic CSV slow test passes (regression check only, not a general performance promise); fuzzy keys and XLSX remain on the in-memory engine.
 
-**Which formats are supported?** CSV, TSV, and Excel (`.xlsx`, single or multiple sheets). CSV / TSV encoding is auto-detected among UTF-8, UTF-8 BOM, UTF-16, and GB18030.
+**Which formats are supported?** CSV, TSV, and Excel (`.xlsx`, single or multiple sheets); since v0.2 (awaiting release), `.parquet` files and tables or views in `.duckdb` / `.ddb` databases are supported too (requires `pip install "recon-diff[duckdb]"`; name the database table via `left.table` / `right.table` or `--left-table` / `--right-table`). CSV / TSV encoding is auto-detected among UTF-8, UTF-8 BOM, UTF-16, and GB18030.
 
 **How accurate is attribution?** Attribution is a candidate explanation with evidence and hints, not an automatic verdict. Unexplained parts are listed explicitly, and declaring definitions in the config improves accuracy.
 
@@ -294,7 +297,11 @@ Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation rati
 
 **v0.1.x post-release operations**: bilingual FAQ, English long-form article, Issue Forms, and feedback workflow (D13–D14; documentation and template updates, with the 0.1.0 package unchanged).
 
-**v0.2**: read-only database adapters (DuckDB over Parquet first) and streaming for large files.
+**v0.2 (features implemented, awaiting release confirmation)**
+
+- [x] Read-only DuckDB adapters: Parquet and `.duckdb` / `.ddb` tables or views (`recon-diff[duckdb]`; read-only, external access disabled, no arbitrary SQL, D15)
+- [x] Streaming exact-key engine for large files: chunked CSV / TSV / Parquet / DuckDB reads, sorting and merging through a temporary DuckDB database, plus `engine` config and `--stream/--no-stream` (fuzzy keys and XLSX stay in memory, D16)
+- [ ] Version bump, tag, PyPI, and GitHub Release (awaiting confirmation)
 
 **v0.3**: multi-party reconciliation (A/B/C cross-check), baseline comparison (yesterday's diff vs today's diff), and automated weekly reports.
 
@@ -322,4 +329,4 @@ Configuration, GitHub Action, feedback, and operations guides are currently avai
 ### Author and acknowledgements
 
 - **Author**: GitHub: https://github.com/emmy470 | Gitee: https://gitee.com/KingSleyF
-- Thanks to the authors of the open-source dependencies `pydantic`, `pandas`, `openpyxl`, `typer`, `rich`, and `rapidfuzz`, and to everyone who files issues or suggestions.
+- Thanks to the authors of the open-source dependencies `pydantic`, `pandas`, `openpyxl`, `typer`, `rich`, `rapidfuzz`, and `duckdb`, and to everyone who files issues or suggestions.

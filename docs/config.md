@@ -17,17 +17,34 @@
 （不传时沿用配置文件或默认值）；`--trim` / `--ignore-case` / `--normalize-width` 与
 `key.normalize` 合并去重；`--key` / `--value` 整体覆盖配置中的列声明（`--value` 为同名值列，
 左右列名不同时请使用 `left.value_columns` / `right.value_columns`）。
+`--stream` / `--no-stream` 显式覆盖 `engine`（分别为 `stream` / `memory`，不传时沿用配置或默认值）；
+`--left-table` / `--right-table` 显式覆盖 `left.table` / `right.table`。
 
 ## 2. 顶层结构
 
 | 字段 | 类型 | 默认值 | 说明 |
 |---|---|---|---|
 | `version` | 整数 | `1` | 配置版本，目前只接受 `1` |
+| `engine` | 字符串 | `auto` | 对账引擎：`auto` / `memory` / `stream`；`stream` 仅支持 exact 主键，且需要 `recon-diff[duckdb]` |
 | `left` | 映射 | `{}` | 左表（通常为 BI 导出）的读取与口径声明 |
 | `right` | 映射 | `{}` | 右表（通常为数仓 ADS）的读取与口径声明 |
 | `key` | 映射或 `null` | `null` | 主键声明；为 `null` 时必须通过 `--key` 指定主键 |
 | `comparison` | 映射 | 见下文 | 值比较的容差、空值与舍入策略 |
 | `explain` | 映射 | 见下文 | 归因引擎参数 |
+
+### 2.1 引擎选择（v0.2）
+
+| 取值 | 行为 |
+|---|---|
+| `memory` | 使用 pandas 将两侧数据读入内存后比较；支持 exact / fuzzy 与全部输入格式（CSV / TSV / XLSX / Parquet / DuckDB 表或视图） |
+| `stream` | 分块读取两侧数据并暂存到临时 DuckDB，按归一化主键排序后归并比较；支持 CSV / TSV / Parquet / DuckDB 表或视图，**仅支持 exact 主键**；`fuzzy` 会报 `ConfigError`，`.xlsx` 会报 `InputError` 并提示改用内存引擎；未安装 `duckdb` 时提示 `pip install "recon-diff[duckdb]"` |
+| `auto` | 默认值：当主键为 `exact`、两侧文件后缀均为可流式类型（`.csv` / `.tsv` / `.parquet` / `.duckdb` / `.ddb`）、两文件合计大小 ≥ 32 MiB 且可导入 `duckdb` 时自动使用 `stream`；否则使用 `memory`（未安装 `duckdb` 时自动回退，不报错） |
+
+- 流式引擎不要求两张全表同时留在内存中，但差异清单、归因与报告仍会完整生成；临时 DuckDB 文件位于系统临时目录，对账结束即清理。
+- 流式路径与内存路径保持同一套结果语义：主键归一化、重复键配对、容差 / 空值 / 舍入、`item_id` 排序、双侧画像、总金额与差额口径一致；`diff-result.json` 的 `schema_version` 仍为 `1`。
+- 流式模式（含 `auto` 选中的流式路径）下，`CompareRun.left_table` / `right_table` 仅保留列名、读取元信息与总行数（`total_rows`），不保留全表行；四件套报告与 `explain` 不受影响。
+- 32 MiB 是当前 `auto` 的内部阈值（实现常量，合成数据回归验证），不代表性能承诺；可用 `--stream` / `--no-stream` 或 `engine` 显式覆盖。
+- 显式读取 Parquet / `.duckdb` / `.ddb` 时，即使 `engine: memory` 也需要安装 `recon-diff[duckdb]`；`auto` 的回退仅针对未安装依赖时是否自动选择流式，不会吞掉显式 DuckDB 数据源的缺依赖错误。
 
 ## 3. `left` / `right`（单侧配置）
 
