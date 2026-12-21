@@ -1,6 +1,6 @@
 # Frequently Asked Questions (FAQ)
 
-This page summarizes common questions about `recon-diff` (the current release is `0.1.0`; v0.2 DuckDB / Parquet and streaming features are implemented on `main` and await release confirmation): privacy boundaries, input formats, attribution semantics, performance, CI integration, and feedback. Field names and defaults are defined in the [configuration reference](config.md) (Simplified Chinese); GitHub Action details are in the [GitHub Action guide](github-action.md) (Simplified Chinese); for the full narrative see [Why two reports disagree](articles/why-reports-disagree.md). 中文版：[常见问题（FAQ）](faq.md).
+This page summarizes common questions about `recon-diff` (the current release is `0.2.0`, including read-only DuckDB / Parquet adapters and the streaming exact-key engine): privacy boundaries, input formats, attribution semantics, performance, CI integration, and feedback. Field names and defaults are defined in the [configuration reference](config.md) (Simplified Chinese); GitHub Action details are in the [GitHub Action guide](github-action.md) (Simplified Chinese); for the full narrative see [Why two reports disagree](articles/why-reports-disagree.md). 中文版：[常见问题（FAQ）](faq.md).
 
 ## Is my data uploaded to the cloud? What is the privacy boundary?
 
@@ -15,7 +15,7 @@ Do not send unredacted production detail into comments, artifacts, or logs on a 
 
 ## Which input formats, encodings, and Excel sheets are supported?
 
-CSV, TSV, and Excel (`.xlsx`) are supported; since v0.2 (implemented on `main`, awaiting release), `.parquet` files and tables or views in `.duckdb` / `.ddb` databases are supported as well.
+CSV, TSV, and Excel (`.xlsx`) are supported; since v0.2, `.parquet` files and tables or views in `.duckdb` / `.ddb` databases are supported as well.
 
 - Every cell is read as a string without implicit numeric or date coercion; empty cells stay as `""`. Numeric XLSX cells become their shortest decimal string (for example `12.3` or `100`).
 - Parquet and DuckDB tables / views use the same string conversion (`NULL` → `""`, booleans → `true` / `false`, `DECIMAL` keeps its scale, date/time values use ISO forms) and require the optional dependency `pip install "recon-diff[duckdb]"`. Name the database table / view via `left.table` / `right.table` or `--left-table` / `--right-table` (only table names or `schema.table` are accepted, never arbitrary SQL); database files are opened read-only with external access disabled.
@@ -36,7 +36,7 @@ The more complete your configuration, the more meaningful the evidence: time col
 
 ## Which attribution rules are built in? How are explanation ratio and residual calculated?
 
-v0.1.0 ships 7 rules:
+v0.2.0 ships 7 rules:
 
 - `filter_membership`: missing or added rows are concentrated in one value of a category column (status / type / flag), and that value is almost absent on the other side;
 - `time_window`: differences cluster in the same hour or around a day boundary, or changed rows show a systematic time offset; needs a declared time column and boundary minutes;
@@ -80,7 +80,7 @@ Precedence is fixed: **explicit CLI argument > configuration file > built-in def
 
 The v0.1 acceptance target is 1M rows × 2 files (5 columns) in exact mode within `<= 3 minutes`; the 1M-row exact performance test takes about 14 seconds on the development machine. That number represents only that machine and fixture, not a general performance promise; actual time depends on hardware, column count, key distribution, and rule settings.
 
-v0.1 processes data in memory with pandas and has no fixed file-size limit: available memory, column count, and row count together determine whether it fits. v0.2 (implemented on `main`, awaiting release) adds a streaming exact-key engine: it reads CSV / TSV / Parquet / DuckDB tables in chunks, stages rows in a temporary DuckDB database, and merges by normalized key without keeping both full tables in memory. Force it with `--stream` or `engine: stream`; `engine: auto` selects it automatically when keys are exact, both sides are streamable formats, the combined size is at least 32 MiB, and `duckdb` is importable. A 200k-row synthetic CSV slow test passes (regression check only). `fuzzy` keys and XLSX remain on the in-memory engine; for large files, drop unrelated columns, check available memory, or split the data into batches, and note that `fuzzy` computes pairwise similarities and is usually slower.
+v0.1 processes data in memory with pandas and has no fixed file-size limit: available memory, column count, and row count together determine whether it fits. v0.2 adds a streaming exact-key engine: it reads CSV / TSV / Parquet / DuckDB tables in chunks, stages rows in a temporary DuckDB database, and merges by normalized key without keeping both full tables in memory. Force it with `--stream` or `engine: stream`; `engine: auto` selects it automatically when keys are exact, both sides are streamable formats, the combined size is at least 32 MiB, and `duckdb` is importable. A 200k-row synthetic CSV slow test passes (regression check only). `fuzzy` keys and XLSX remain on the in-memory engine; for large files, drop unrelated columns, check available memory, or split the data into batches, and note that `fuzzy` computes pairwise similarities and is usually slower.
 
 ## Which Python versions and platforms are supported? How do I install it?
 
@@ -149,7 +149,7 @@ See the comparison table in [README.en.md](../README.en.md#how-it-differs-from-a
 
 Follow the [feedback and redaction guide](feedback.md) (Simplified Chinese). The repository provides three Issue Forms: Bug report, Feature request, and Reconciliation case. Read this FAQ and search existing issues first.
 
-Public issues, PR comments, and attachments are visible to repository readers. Before posting, remove real customer names, order IDs, phone numbers, internal table names, connection strings, tokens, cookies, and internal URLs; the best reproduction is a minimal synthetic dataset. Report security vulnerabilities privately through GitHub Security Advisory instead of posting exploit details publicly. The current version is `0.1.0`; include `recon-diff --version`, OS and Python version, exact command, expected result, actual result, and exit code.
+Public issues, PR comments, and attachments are visible to repository readers. Before posting, remove real customer names, order IDs, phone numbers, internal table names, connection strings, tokens, cookies, and internal URLs; the best reproduction is a minimal synthetic dataset. Report security vulnerabilities privately through GitHub Security Advisory instead of posting exploit details publicly. The current version is `0.2.0`; include `recon-diff --version`, OS and Python version, exact command, expected result, actual result, and exit code.
 
 ```shell
 recon-diff --version

@@ -13,12 +13,12 @@
 
 [![CI](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml?query=branch%3Amain)
 [![PyPI](https://img.shields.io/pypi/v/recon-diff.svg)](https://pypi.org/project/recon-diff/)
-[![Release](https://img.shields.io/github/v/release/emmy470/recon-diff)](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0)
+[![Release](https://img.shields.io/github/v/release/emmy470/recon-diff)](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
-> **开发状态：v0.1.0 已发布（PyPI 与 GitHub Release）；v0.2 功能（D15–D16）已在 `main` 完成开发，待确认版本号与发布。** 核心库与命令行可用：配置校验与 CSV / TSV / XLSX 读取、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、归因引擎与全部 7 条规则、四格式报告层（终端摘要、Markdown、单文件 HTML、Excel 差异工作簿与 `diff-result.json`）、`compare` / `explain` / `init` 子命令与退出码 `0` / `1` / `2`、2 组独立对账示例、20 组可复算的合成基准，以及复合型 GitHub Action（对账 + Job Summary + 四件套 artifact + PR 评论，逐项见[路线图](#路线图)）。v0.2 在 v0.1 基础上新增只读 DuckDB 适配（Parquet 与 `.duckdb` / `.ddb` 表或视图，需 `recon-diff[duckdb]`）与大文件精确流式引擎（`engine: auto | memory | stream` 或 `--stream/--no-stream`；fuzzy 与 XLSX 仍走内存路径）。
-> 安装：`pipx install recon-diff`（[PyPI 项目页](https://pypi.org/project/recon-diff/)）；发布记录见 [GitHub Release v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0)。
+> **开发状态：v0.2.0 已发布（PyPI 与 GitHub Release）。** 核心库与命令行可用：配置校验与 CSV / TSV / XLSX 读取、Parquet 与 DuckDB 表 / 视图只读读取（`recon-diff[duckdb]`）、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、大文件精确流式引擎（`engine: auto | memory | stream` 或 `--stream/--no-stream`；fuzzy 与 XLSX 仍走内存路径）、归因引擎与全部 7 条规则、四格式报告层（终端摘要、Markdown、单文件 HTML、Excel 差异工作簿与 `diff-result.json`）、`compare` / `explain` / `init` 子命令与退出码 `0` / `1` / `2`、2 组独立对账示例、20 组可复算的合成基准，以及复合型 GitHub Action（对账 + Job Summary + 四件套 artifact + PR 评论，逐项见[路线图](#路线图)）。
+> 安装：`pipx install recon-diff`（[PyPI 项目页](https://pypi.org/project/recon-diff/)）；需要 Parquet / DuckDB / 流式能力时安装 `pip install "recon-diff[duckdb]"`（pipx 可用 `pipx inject recon-diff duckdb`）；发布记录见 [GitHub Release v0.2.0](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0)。
 
 > 两张报表差 16 万，多数时候不是系统坏了，而是口径不同。
 > `recon-diff` 读两份 CSV / Excel，按主键对齐差异行，自动比对时间窗口、过滤条件、去重键、币种、舍入这些候选归因，30 秒给出一份「差异在哪 16 万、因为什么」的报告。
@@ -39,7 +39,7 @@ recon-diff --version
 uv tool install recon-diff
 ```
 
-也可以直接装进当前环境：`pip install recon-diff`；需要 fuzzy 主键匹配时安装 `pip install "recon-diff[fuzzy]"`；v0.2 的 Parquet / DuckDB 读取与流式引擎需要额外安装 `pip install "recon-diff[duckdb]"`（从 `main` 源码安装即可使用；v0.2.0 发布前 PyPI 正式版仍为 0.1.0）。
+也可以直接装进当前环境：`pip install recon-diff`；需要 fuzzy 主键匹配时安装 `pip install "recon-diff[fuzzy]"`；v0.2 的 Parquet / DuckDB 读取与流式引擎需要额外安装 `pip install "recon-diff[duckdb]"`（pipx 环境可用 `pipx inject recon-diff duckdb`）。
 
 源码方式（Windows PowerShell）：
 
@@ -229,7 +229,7 @@ permissions:
 steps:
   - uses: actions/checkout@v4
   - id: recon
-    uses: emmy470/recon-diff@v0.1.0
+    uses: emmy470/recon-diff@v0.2.0
     with:
       left: exports/bi_orders.csv
       right: exports/ads_orders.csv
@@ -263,9 +263,9 @@ steps:
 
 **数据会上传到云端吗？** 不会。核心流程零网络请求，所有读写都在本机完成。
 
-**支持多大文件？** v0.1 目标：100 万行 × 2 文件（5 列）exact 模式 ≤ 3 分钟；开发机 100 万行 exact 性能测试约 14 秒（仅作参考）。v0.2（已在 `main` 完成、待发布）新增流式精确引擎：分块读取 CSV / TSV / Parquet / DuckDB 表并按归一化主键排序归并，不要求两表同时完整留在内存；可显式使用 `--stream` 或 `engine: stream`，`auto` 在 exact 主键、两侧为可流式格式、两文件合计 ≥ 32 MiB 且已安装 `duckdb` 时自动启用。20 万行合成 CSV 慢测通过（仅作回归验证，不是普遍性能承诺）；fuzzy 与 XLSX 仍走内存引擎。
+**支持多大文件？** v0.1 目标：100 万行 × 2 文件（5 列）exact 模式 ≤ 3 分钟；开发机 100 万行 exact 性能测试约 14 秒（仅作参考）。v0.2 新增流式精确引擎：分块读取 CSV / TSV / Parquet / DuckDB 表并按归一化主键排序归并，不要求两表同时完整留在内存；可显式使用 `--stream` 或 `engine: stream`，`auto` 在 exact 主键、两侧为可流式格式、两文件合计 ≥ 32 MiB 且已安装 `duckdb` 时自动启用。20 万行合成 CSV 慢测通过（仅作回归验证，不是普遍性能承诺）；fuzzy 与 XLSX 仍走内存引擎。
 
-**支持哪些格式？** CSV、TSV、Excel（`.xlsx`，单 / 多 sheet）；v0.2 起（待发布）新增 `.parquet` 与 `.duckdb` / `.ddb` 中的表或视图（需 `pip install "recon-diff[duckdb]"`，数据库表名通过 `left.table` / `right.table` 或 `--left-table` / `--right-table` 指定）。CSV / TSV 自动探测 UTF-8、UTF-8 BOM、UTF-16 与 GB18030 编码。
+**支持哪些格式？** CSV、TSV、Excel（`.xlsx`，单 / 多 sheet）；v0.2 起新增 `.parquet` 与 `.duckdb` / `.ddb` 中的表或视图（需 `pip install "recon-diff[duckdb]"`，数据库表名通过 `left.table` / `right.table` 或 `--left-table` / `--right-table` 指定）。CSV / TSV 自动探测 UTF-8、UTF-8 BOM、UTF-16 与 GB18030 编码。
 
 **归因结果准吗？** 归因是「候选归因 + 证据 + 建议」，不是全自动结论；报告会明确列出未解释部分，可在配置里声明口径提升准确率。
 
@@ -297,11 +297,11 @@ steps:
 
 **v0.1.x 发布后运营**：中英文 FAQ、英文长文、Issue 模板与反馈流程（D13–D14，文档与模板更新，不改变 0.1.0 包内容）。
 
-**v0.2（功能开发完成，待确认发布）**
+**v0.2.0（已发布）**
 
 - [x] DuckDB 只读适配：Parquet 与 `.duckdb` / `.ddb` 表 / 视图（`recon-diff[duckdb]`；只读、禁用外部访问、不接受任意 SQL，D15）
 - [x] 大文件精确流式引擎：分块读取 CSV / TSV / Parquet / DuckDB，临时 DuckDB 排序归并；`engine` 配置与 `--stream/--no-stream`（fuzzy 与 XLSX 保持内存路径，D16）
-- [ ] 版本号、tag、PyPI 与 GitHub Release（待确认）
+- [x] 版本号 `0.2.0`、tag `v0.2.0`、PyPI 与 GitHub Release
 
 **v0.3**：多方对账（A/B/C 交叉）、基线对比（昨天差异 vs 今天差异）、周报自动生成。
 
@@ -317,7 +317,7 @@ steps:
 - 示例二（订单 / 列名映射 + 粒度）：[examples/orders-recon/README.md](examples/orders-recon/README.md)
 - 合成对账基准：[examples/benchmarks/README.md](examples/benchmarks/README.md)
 - PyPI：[pypi.org/project/recon-diff](https://pypi.org/project/recon-diff/)
-- GitHub Release：[v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0)
+- GitHub Release：[v0.2.0](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0)（历史版本：[v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0)）
 - 更新日志：[CHANGELOG.md](CHANGELOG.md)
 - GitHub Action 使用指南：[docs/github-action.md](docs/github-action.md)
 - 中文长文（两张报表为什么对不上）：[docs/articles/why-reports-disagree.zh.md](docs/articles/why-reports-disagree.zh.md)

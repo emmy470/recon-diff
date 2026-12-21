@@ -99,9 +99,10 @@ def test_release_metadata_is_in_sync() -> None:
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     version = pyproject["project"]["version"]
 
-    assert version == __version__ == "0.1.0"
+    assert version == __version__ == "0.2.0"
     assert pyproject["project"]["license"] == "Apache-2.0"
     assert pyproject["project"]["requires-python"] == ">=3.11"
+    assert pyproject["project"]["optional-dependencies"]["duckdb"]
     assert "/action.yml" in pyproject["tool"]["hatch"]["build"]["targets"]["sdist"]["include"]
     assert pyproject["project"]["urls"]["Homepage"] == "https://github.com/emmy470/recon-diff"
 
@@ -122,12 +123,13 @@ def test_readmes_document_published_release_status_and_action_version() -> None:
     zh = (ROOT / "README.md").read_text(encoding="utf-8")
     en = (ROOT / "README.en.md").read_text(encoding="utf-8")
 
-    assert "v0.1.0 已发布" in zh
-    assert "v0.1.0 is published" in en
+    assert "v0.2.0 已发布" in zh
+    assert "v0.2.0 is published" in en
     for text in (zh, en):
         assert "pipx install recon-diff" in text
         assert "pip install recon-diff" in text
+        assert 'pip install "recon-diff[duckdb]"' in text
         assert "img.shields.io/pypi/v/recon-diff.svg" in text
-        assert "uses: emmy470/recon-diff@v0.1.0" in text
+        assert "uses: emmy470/recon-diff@v0.2.0" in text
         assert "https://pypi.org/project/recon-diff/" in text
-        assert "https://github.com/emmy470/recon-diff/releases/tag/v0.1.0" in text
+        assert "https://github.com/emmy470/recon-diff/releases/tag/v0.2.0" in text

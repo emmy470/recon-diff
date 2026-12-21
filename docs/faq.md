@@ -1,6 +1,6 @@
 # 常见问题（FAQ）
 
-本页汇总 `recon-diff` 的常见问题（当前正式版 `0.1.0`；v0.2 的 DuckDB / Parquet 与流式功能已在 `main` 完成、待确认发布），覆盖隐私边界、输入格式、归因口径、性能、CI 集成与反馈方式。字段与默认值以 [配置说明](config.md) 为准，GitHub Action 细节见 [GitHub Action 指南](github-action.md)，完整背景见长文[两张报表对不上时，先分清“差在哪”和“为什么差”](articles/why-reports-disagree.zh.md)。English version: [FAQ (English)](faq.en.md).
+本页汇总 `recon-diff` 的常见问题（当前正式版 `0.2.0`，包含只读 DuckDB / Parquet 适配与大文件精确流式引擎），覆盖隐私边界、输入格式、归因口径、性能、CI 集成与反馈方式。字段与默认值以 [配置说明](config.md) 为准，GitHub Action 细节见 [GitHub Action 指南](github-action.md)，完整背景见长文[两张报表对不上时，先分清“差在哪”和“为什么差”](articles/why-reports-disagree.zh.md)。English version: [FAQ (English)](faq.en.md).
 
 ## 数据会上传到云端吗？隐私边界是什么？
 
@@ -15,7 +15,7 @@
 
 ## 支持哪些输入格式、编码与 Excel 多工作表？
 
-支持 CSV、TSV 与 Excel（`.xlsx`）；v0.2 起（已在 `main` 完成、待发布）新增 `.parquet` 文件，以及 `.duckdb` / `.ddb` 数据库中的表或视图。
+支持 CSV、TSV 与 Excel（`.xlsx`）；v0.2 起新增 `.parquet` 文件，以及 `.duckdb` / `.ddb` 数据库中的表或视图。
 
 - 所有单元格按字符串读入，不做隐式数值或日期转换；空单元格保留为空字符串 `""`。XLSX 的数值单元格会转成最短十进制字符串（如 `12.3`、`100`）。
 - Parquet 与 DuckDB 表 / 视图同样统一转换为字符串（`NULL` → `""`，布尔 → `true` / `false`，`DECIMAL` 保留标度，日期时间用 ISO 形式），需要安装可选依赖 `pip install "recon-diff[duckdb]"`；数据库表 / 视图通过 `left.table` / `right.table` 或 `--left-table` / `--right-table` 指定（只接受表名或 `schema.table`，不执行任意 SQL）；数据库以只读方式打开并禁用外部访问。
@@ -36,7 +36,7 @@ CSV、XLSX、Parquet 与 DuckDB 数据源都没有做业务类型推断：金额
 
 ## 内置了哪些归因规则？解释率和残差怎么算？
 
-v0.1.0 内置 7 条规则：
+v0.2.0 内置 7 条规则：
 
 - `filter_membership`：缺失或新增行集中在某个分类列（状态 / 类别 / 标记）的同一取值，且该取值在另一侧几乎不出现；
 - `time_window`：差异行集中在同一小时或日切边界附近，或变更行左右时间存在系统性偏移；需要声明时间列与日切边界分钟数；
@@ -80,7 +80,7 @@ v0.1.0 内置 7 条规则：
 
 v0.1 的验收目标是 100 万行 × 2 文件（5 列）exact 模式 `<= 3 分钟`；开发机上的 100 万行 exact 性能测试约 14 秒。这个数字只代表该开发机和该测试数据，不作为普遍性能承诺；实际耗时取决于机器、列数、主键分布与规则配置。
 
-v0.1 使用 pandas 在内存中处理，没有固定文件大小上限：可用内存、列数与行数共同决定能否跑动。v0.2（已在 `main` 完成、待发布）新增流式精确引擎：分块读取 CSV / TSV / Parquet / DuckDB 表，暂存到临时 DuckDB 后按归一化主键排序归并，不要求两侧全表同时驻留内存；可用 `--stream` 或配置 `engine: stream` 强制启用，`engine: auto` 在 exact 主键、两侧为可流式格式、两文件合计 ≥ 32 MiB 且已安装 `duckdb` 时自动选择流式。20 万行合成 CSV 慢测通过（仅作回归验证）。`fuzzy` 与 XLSX 仍使用内存引擎；大文件建议减少无关列、确认可用内存或分批处理，`fuzzy` 模式需要两两相似度计算，通常更慢。
+v0.1 使用 pandas 在内存中处理，没有固定文件大小上限：可用内存、列数与行数共同决定能否跑动。v0.2 新增流式精确引擎：分块读取 CSV / TSV / Parquet / DuckDB 表，暂存到临时 DuckDB 后按归一化主键排序归并，不要求两侧全表同时驻留内存；可用 `--stream` 或配置 `engine: stream` 强制启用，`engine: auto` 在 exact 主键、两侧为可流式格式、两文件合计 ≥ 32 MiB 且已安装 `duckdb` 时自动选择流式。20 万行合成 CSV 慢测通过（仅作回归验证）。`fuzzy` 与 XLSX 仍使用内存引擎；大文件建议减少无关列、确认可用内存或分批处理，`fuzzy` 模式需要两两相似度计算，通常更慢。
 
 ## 支持哪些 Python 版本和平台？怎么安装？
 
@@ -149,7 +149,7 @@ recon-diff --version
 
 请按 [反馈与脱敏指南](feedback.md) 提交；仓库提供 Bug report、Feature request 与 Reconciliation case 三种 Issue 表单（表单字段为英文）。提交前请先阅读本 FAQ 并搜索已有 Issue。
 
-公开 Issue、PR 评论与附件对仓库读者可见，提交前必须移除真实客户名、订单号、手机号、内部库表名、连接串、token、cookie、内部 URL 等敏感信息；最好用最小化的合成数据复现。安全漏洞请使用 GitHub Security Advisory 私密报告，不要公开贴出利用细节。当前版本为 `0.1.0`，请附上 `recon-diff --version`、操作系统与 Python 版本、复现命令、期望结果、实际结果与退出码。
+公开 Issue、PR 评论与附件对仓库读者可见，提交前必须移除真实客户名、订单号、手机号、内部库表名、连接串、token、cookie、内部 URL 等敏感信息；最好用最小化的合成数据复现。安全漏洞请使用 GitHub Security Advisory 私密报告，不要公开贴出利用细节。当前版本为 `0.2.0`，请附上 `recon-diff --version`、操作系统与 Python 版本、复现命令、期望结果、实际结果与退出码。
 
 ```shell
 recon-diff --version

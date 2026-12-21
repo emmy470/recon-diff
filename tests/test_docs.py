@@ -152,7 +152,7 @@ def test_bilingual_faqs_have_matching_question_count_and_rules() -> None:
         "fail_on: never",
         "has_differences",
         "metriccontract",
-        "0.1.0",
+        "0.2.0",
     ):
         assert term in zh
         assert term in en
@@ -288,7 +288,7 @@ def test_issue_template_config_and_security_policy() -> None:
 
     security = _read(".github/SECURITY.md")
     assert "security/advisories/new" in security
-    assert "0.1.x" in security
+    assert "0.2.x" in security
 
 
 def test_feedback_and_operations_docs_stay_honest_about_external_cases() -> None:
@@ -301,9 +301,9 @@ def test_feedback_and_operations_docs_stay_honest_about_external_cases() -> None
     assert "不是既有成绩" in operations
 
 
-def test_changelog_unreleased_documents_d13_d14() -> None:
+def test_changelog_020_documents_d13_d14() -> None:
     changelog = _read("CHANGELOG.md")
-    unreleased = changelog.split("## [Unreleased]", 1)[1].split("## [0.1.0]", 1)[0]
+    unreleased = changelog.split("## [0.2.0]", 1)[1].split("## [0.1.0]", 1)[0]
     assert "D13–D14" in unreleased
     assert "docs/faq.md" in unreleased
     assert "docs/faq.en.md" in unreleased
@@ -311,9 +311,9 @@ def test_changelog_unreleased_documents_d13_d14() -> None:
     assert "tests/test_docs.py" in unreleased
 
 
-def test_changelog_unreleased_documents_d15_d16() -> None:
+def test_changelog_020_documents_d15_d16() -> None:
     changelog = _read("CHANGELOG.md")
-    unreleased = changelog.split("## [Unreleased]", 1)[1].split("## [0.1.0]", 1)[0]
+    unreleased = changelog.split("## [0.2.0]", 1)[1].split("## [0.1.0]", 1)[0]
     assert "D15" in unreleased
     assert "D16" in unreleased
     assert "tests/test_duckdb_io.py" in unreleased
@@ -349,7 +349,5 @@ def test_v02_docs_describe_engine_and_duckdb_boundaries() -> None:
 
     zh = _read("README.md")
     en = _read("README.en.md")
-    assert "v0.1.0 已发布" in zh
-    assert "v0.2 功能（D15–D16）已在 `main` 完成开发，待确认版本号与发布" in zh
-    assert "v0.1.0 is published" in en
-    assert "v0.2 features (D15–D16) are implemented on `main` and await release confirmation" in en
+    assert "v0.2.0 已发布" in zh
+    assert "v0.2.0 is published" in en
