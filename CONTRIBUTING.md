@@ -32,6 +32,12 @@ python -m venv .venv
 - **离线优先**：核心流程不得发起任何网络请求；`recon-diff` 只在本机读写用户显式指定的文件。
 - **类型与风格**：`ruff`（lint + format）与 `mypy --strict` 必须通过。
 
+## 反馈与运营
+
+- 提交 Issue 前先看 [FAQ](docs/faq.md) 与 [反馈与脱敏指南](docs/feedback.md)；Bug、功能建议与真实对账案例分别使用仓库的 Issue 表单，安全漏洞走私密 Advisory。
+- 发布后检查清单、补丁发布流程与传播草稿见 [发布后运营手册](docs/operations.md)。
+- 文档改动需保持中英文 README 标题对应、本地链接有效，并在 `CHANGELOG.md` 的 `[Unreleased]` 下记录用户可见变化。
+
 ## 作者与致谢
 
 - **作者**：GitHub：https://github.com/emmy470 ｜ Gitee：https://gitee.com/KingSleyF

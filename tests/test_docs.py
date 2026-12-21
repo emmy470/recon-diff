@@ -1,0 +1,311 @@
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from typer.testing import CliRunner
+
+from recon_diff.cli import app
+
+ROOT = Path(__file__).resolve().parents[1]
+DOCS = ROOT / "docs"
+ARTICLES = DOCS / "articles"
+
+runner = CliRunner()
+_ENV = {"NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "120"}
+_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+_RULES = (
+    "filter_membership",
+    "time_window",
+    "currency",
+    "dedup_key",
+    "grain",
+    "rounding",
+    "late_arrival",
+)
+
+
+def _read(relative: str) -> str:
+    return (ROOT / relative).read_text(encoding="utf-8")
+
+
+def _outside_fences(text: str) -> list[str]:
+    lines: list[str] = []
+    in_fence = False
+    for line in text.splitlines():
+        if line.startswith("```"):
+            in_fence = not in_fence
+            continue
+        if not in_fence:
+            lines.append(line)
+    return lines
+
+
+def _h1(text: str) -> list[str]:
+    return [line[2:].strip() for line in _outside_fences(text) if line.startswith("# ")]
+
+
+def _h2(text: str) -> list[str]:
+    return [line[3:].strip() for line in _outside_fences(text) if line.startswith("## ")]
+
+
+def _markdown_files() -> list[Path]:
+    files = [
+        ROOT / "README.md",
+        ROOT / "README.en.md",
+        ROOT / "CONTRIBUTING.md",
+        ROOT / "CHANGELOG.md",
+        ROOT / ".github" / "SECURITY.md",
+        DOCS / "config.md",
+        DOCS / "github-action.md",
+        DOCS / "faq.md",
+        DOCS / "faq.en.md",
+        DOCS / "feedback.md",
+        DOCS / "operations.md",
+        ROOT / "examples" / "gmv-recon" / "README.md",
+        ROOT / "examples" / "orders-recon" / "README.md",
+        ROOT / "examples" / "benchmarks" / "README.md",
+        *sorted(ARTICLES.glob("*.md")),
+    ]
+    return [path for path in files if path.exists()]
+
+
+def _local_links(text: str) -> list[str]:
+    links: list[str] = []
+    for match in _LINK_RE.finditer(text):
+        target = match.group(1).strip()
+        if target.startswith("<") and target.endswith(">"):
+            target = target[1:-1]
+        if target.startswith(("http://", "https://", "mailto:", "#")):
+            continue
+        path_part = target.split("#", 1)[0]
+        if path_part:
+            links.append(path_part)
+    return links
+
+
+def _run_compare(left: str, right: str, config: str, out_dir: Path) -> Any:
+    result = runner.invoke(
+        app,
+        [
+            "compare",
+            "--left",
+            str(ROOT / left),
+            "--right",
+            str(ROOT / right),
+            "--config",
+            str(ROOT / config),
+            "--out",
+            str(out_dir),
+        ],
+        env=_ENV,
+    )
+    assert result.exception is None or isinstance(result.exception, SystemExit), result.exception
+    return result
+
+
+@pytest.mark.parametrize(
+    "path",
+    _markdown_files(),
+    ids=lambda path: path.relative_to(ROOT).as_posix(),
+)
+def test_local_markdown_links_resolve(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+    missing: list[str] = []
+    for target in _local_links(text):
+        resolved = (path.parent / target).resolve()
+        if not resolved.exists():
+            missing.append(target)
+    assert missing == []
+
+
+def test_bilingual_readmes_have_matching_heading_structure() -> None:
+    zh = _read("README.md")
+    en = _read("README.en.md")
+
+    assert len(_h1(zh)) == 1
+    assert len(_h1(en)) == 1
+    zh_h2 = _h2(zh)
+    en_h2 = _h2(en)
+    assert len(zh_h2) == len(en_h2) == 15
+    assert all(zh_h2)
+    assert all(en_h2)
+
+
+def test_bilingual_faqs_have_matching_question_count_and_rules() -> None:
+    zh = _read("docs/faq.md")
+    en = _read("docs/faq.en.md")
+    zh_questions = _h2(zh)
+    en_questions = _h2(en)
+
+    assert len(zh_questions) == len(en_questions) == 14
+    for rule in _RULES:
+        assert rule in zh
+        assert rule in en
+    for term in (
+        "recon-diff[fuzzy]",
+        "abs_tolerance",
+        "fail_on: never",
+        "has_differences",
+        "metriccontract",
+        "0.1.0",
+    ):
+        assert term in zh
+        assert term in en
+
+
+def test_articles_link_each_other_and_share_example_facts() -> None:
+    zh = _read("docs/articles/why-reports-disagree.zh.md")
+    en = _read("docs/articles/why-reports-disagree.md")
+
+    assert "why-reports-disagree.md" in zh
+    assert "why-reports-disagree.zh.md" in en
+    assert "不是外部" in zh
+    assert "not an external" in en.lower()
+    for text in (zh, en):
+        for rule in _RULES:
+            assert rule in text
+        for fact in (
+            "-4830.00",
+            "4830.00",
+            "-3000.00",
+            "-1830.00",
+            "3200.00",
+            "20/20",
+            "case-15-random-unexplained",
+        ):
+            assert fact in text
+
+
+def test_readmes_and_contributing_link_to_new_docs() -> None:
+    zh = _read("README.md")
+    en = _read("README.en.md")
+    for target in (
+        "docs/faq.md",
+        "docs/faq.en.md",
+        "docs/feedback.md",
+        "docs/articles/why-reports-disagree.md",
+    ):
+        assert target in zh
+        assert target in en
+    contributing = _read("CONTRIBUTING.md")
+    assert "docs/feedback.md" in contributing
+    assert "docs/operations.md" in contributing
+
+
+def test_reconciliation_examples_match_documented_numbers(tmp_path: Path) -> None:
+    gmv_result = _run_compare(
+        "examples/gmv-recon/left.csv",
+        "examples/gmv-recon/right.csv",
+        "examples/gmv-recon/config.yaml",
+        tmp_path / "gmv",
+    )
+    assert gmv_result.exit_code == 1
+    gmv = json.loads((tmp_path / "gmv" / "diff-result.json").read_text(encoding="utf-8"))
+    diff = gmv["diff_result"]
+    attribution = gmv["attribution"]
+    assert diff["total_rows_left"] == 11
+    assert diff["total_rows_right"] == 7
+    assert diff["matched_rows"] == 7
+    assert diff["unchanged_rows"] == 5
+    assert len(diff["added"]) == 0
+    assert len(diff["removed"]) == 4
+    assert len(diff["changed"]) == 2
+    assert diff["total_amount_delta"] == pytest.approx(-4830.0)
+    assert diff["total_abs_delta"] == pytest.approx(4830.0)
+    assert attribution["explained_amount"] == pytest.approx(4830.0)
+    assert attribution["explained_ratio"] == pytest.approx(1.0)
+    assert attribution["residual_amount"] == pytest.approx(0.0)
+    assert [entry["rule"] for entry in attribution["explanations"]] == [
+        "filter_membership",
+        "currency",
+    ]
+    assert [entry["explained_amount"] for entry in attribution["explanations"]] == [
+        pytest.approx(3000.0),
+        pytest.approx(1830.0),
+    ]
+
+    orders_result = _run_compare(
+        "examples/orders-recon/left.csv",
+        "examples/orders-recon/right.csv",
+        "examples/orders-recon/config.yaml",
+        tmp_path / "orders",
+    )
+    assert orders_result.exit_code == 1
+    orders = json.loads((tmp_path / "orders" / "diff-result.json").read_text(encoding="utf-8"))
+    orders_diff = orders["diff_result"]
+    orders_attr = orders["attribution"]
+    assert len(orders_diff["removed"]) == 2
+    assert len(orders_diff["added"]) == 6
+    assert len(orders_diff["changed"]) == 0
+    assert orders_diff["total_amount_delta"] == pytest.approx(0.0)
+    assert orders_diff["total_abs_delta"] == pytest.approx(3200.0)
+    assert [entry["rule"] for entry in orders_attr["explanations"]] == ["grain"]
+    assert orders_attr["explained_amount"] == pytest.approx(3200.0)
+    assert orders_attr["residual_amount"] == pytest.approx(0.0)
+
+    for path in (
+        "docs/faq.md",
+        "docs/faq.en.md",
+        "docs/articles/why-reports-disagree.zh.md",
+        "docs/articles/why-reports-disagree.md",
+    ):
+        text = _read(path)
+        for fact in ("-4830.00", "4830.00", "3000.00", "1830.00", "3200.00"):
+            assert fact in text
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["bug_report.yml", "feature_request.yml", "reconciliation_case.yml"],
+)
+def test_issue_forms_are_valid_yaml(name: str) -> None:
+    data = yaml.safe_load((ROOT / ".github" / "ISSUE_TEMPLATE" / name).read_text(encoding="utf-8"))
+    assert isinstance(data, dict)
+    assert data["name"]
+    assert data["description"]
+    assert isinstance(data["labels"], list)
+    assert isinstance(data["body"], list)
+    body_ids = [item["id"] for item in data["body"] if item["type"] != "markdown"]
+    assert len(body_ids) == len(set(body_ids))
+    allowed_types = {"markdown", "input", "textarea", "dropdown", "checkboxes"}
+    assert {item["type"] for item in data["body"]} <= allowed_types
+    assert any(item.get("validations", {}).get("required") for item in data["body"])
+
+
+def test_issue_template_config_and_security_policy() -> None:
+    config = yaml.safe_load(
+        (ROOT / ".github" / "ISSUE_TEMPLATE" / "config.yml").read_text(encoding="utf-8")
+    )
+    assert config["blank_issues_enabled"] is False
+    urls = [link["url"] for link in config["contact_links"]]
+    assert any("security/advisories/new" in url for url in urls)
+    assert any("docs/faq.md" in url for url in urls)
+
+    security = _read(".github/SECURITY.md")
+    assert "security/advisories/new" in security
+    assert "0.1.x" in security
+
+
+def test_feedback_and_operations_docs_stay_honest_about_external_cases() -> None:
+    feedback = _read("docs/feedback.md")
+    operations = _read("docs/operations.md")
+    assert "尚未收到外部公开对账案例" in feedback
+    assert "不计为外部采用" in feedback
+    assert "尚无首批外部用户反馈" in operations
+    assert "不计为外部案例" in operations
+    assert "不是既有成绩" in operations
+
+
+def test_changelog_unreleased_documents_d13_d14() -> None:
+    changelog = _read("CHANGELOG.md")
+    unreleased = changelog.split("## [Unreleased]", 1)[1].split("## [0.1.0]", 1)[0]
+    assert "D13–D14" in unreleased
+    assert "docs/faq.md" in unreleased
+    assert "docs/faq.en.md" in unreleased
+    assert "docs/articles/why-reports-disagree.md" in unreleased
+    assert "tests/test_docs.py" in unreleased
