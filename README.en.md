@@ -13,12 +13,12 @@
 
 [![CI](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml?query=branch%3Amain)
 [![PyPI](https://img.shields.io/pypi/v/recon-diff.svg)](https://pypi.org/project/recon-diff/)
-[![Release](https://img.shields.io/github/v/release/emmy470/recon-diff)](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0)
+[![Release](https://img.shields.io/github/v/release/emmy470/recon-diff)](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
-> **Status: v0.1.0 is published on PyPI and GitHub Releases; v0.2 features (D15–D16) are implemented on `main` and await release confirmation.** The core library and CLI are available: config validation and CSV / TSV / XLSX readers, key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, the attribution engine with all 7 rules, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` subcommands with exit codes `0` / `1` / `2`, 2 standalone reconciliation examples, 20 reproducible synthetic benchmarks, and a composite GitHub Action (reconcile + job summary + four-file artifact + PR comment; see the [Roadmap](#roadmap)). On top of v0.1, v0.2 adds read-only DuckDB adapters (Parquet and `.duckdb` / `.ddb` tables or views, via `recon-diff[duckdb]`) and a streaming exact-key engine (`engine: auto | memory | stream` or `--stream/--no-stream`; fuzzy keys and XLSX stay on the in-memory path).
-> Install with `pipx install recon-diff` ([PyPI project page](https://pypi.org/project/recon-diff/)); release records: [GitHub Release v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0).
+> **Status: v0.2.0 is published on PyPI and GitHub Releases.** The core library and CLI are available: config validation and CSV / TSV / XLSX readers, read-only Parquet and DuckDB table / view readers (`recon-diff[duckdb]`), key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, a streaming exact-key engine for large files (`engine: auto | memory | stream` or `--stream/--no-stream`; fuzzy keys and XLSX stay on the in-memory path), the attribution engine with all 7 rules, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` subcommands with exit codes `0` / `1` / `2`, 2 standalone reconciliation examples, 20 reproducible synthetic benchmarks, and a composite GitHub Action (reconcile + job summary + four-file artifact + PR comment; see the [Roadmap](#roadmap)).
+> Install with `pipx install recon-diff` ([PyPI project page](https://pypi.org/project/recon-diff/)); for Parquet / DuckDB / streaming install `pip install "recon-diff[duckdb]"` (with pipx use `pipx inject recon-diff duckdb`); release records: [GitHub Release v0.2.0](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0).
 
 > Two reports differ by 160k, and most of the time the system is not broken — the definitions are.
 > `recon-diff` reads two CSV / Excel exports, aligns rows by key, and checks candidate explanations such as time windows, filter conditions, duplicate keys, currency, and rounding. In 30 seconds you get a report of where the 160k went and why.
@@ -39,7 +39,7 @@ Or with uv:
 uv tool install recon-diff
 ```
 
-You can also install into the current environment with `pip install recon-diff`; install `pip install "recon-diff[fuzzy]"` if you need fuzzy key matching; v0.2 Parquet / DuckDB reading and streaming require the extra `pip install "recon-diff[duckdb]"` (available from the `main` source tree until v0.2.0 is released; the latest PyPI release remains 0.1.0).
+You can also install into the current environment with `pip install recon-diff`; install `pip install "recon-diff[fuzzy]"` if you need fuzzy key matching; v0.2 Parquet / DuckDB reading and streaming require the extra `pip install "recon-diff[duckdb]"` (with pipx use `pipx inject recon-diff duckdb`).
 
 From source (Windows PowerShell):
 
@@ -229,7 +229,7 @@ permissions:
 steps:
   - uses: actions/checkout@v4
   - id: recon
-    uses: emmy470/recon-diff@v0.1.0
+    uses: emmy470/recon-diff@v0.2.0
     with:
       left: exports/bi_orders.csv
       right: exports/ads_orders.csv
@@ -263,9 +263,9 @@ steps:
 
 **Is my data uploaded to the cloud?** No. The core workflow makes zero network requests; all reads and writes happen locally.
 
-**How large can the files be?** v0.1 target: 1M rows × 2 files (5 columns) in exact mode in ≤ 3 minutes; the exact-mode 1M-row performance test takes about 14 seconds on the development machine (for reference only). v0.2 (implemented on `main`, awaiting release) adds a streaming exact-key engine: it reads CSV / TSV / Parquet / DuckDB tables in chunks, stages rows in a temporary DuckDB database, and merges by normalized key without keeping both full tables in memory. Force it with `--stream` or `engine: stream`; `auto` selects it when keys are exact, both sides are streamable formats, combined size is at least 32 MiB, and `duckdb` is importable. A 200k-row synthetic CSV slow test passes (regression check only, not a general performance promise); fuzzy keys and XLSX remain on the in-memory engine.
+**How large can the files be?** v0.1 target: 1M rows × 2 files (5 columns) in exact mode in ≤ 3 minutes; the exact-mode 1M-row performance test takes about 14 seconds on the development machine (for reference only). v0.2 adds a streaming exact-key engine: it reads CSV / TSV / Parquet / DuckDB tables in chunks, stages rows in a temporary DuckDB database, and merges by normalized key without keeping both full tables in memory. Force it with `--stream` or `engine: stream`; `auto` selects it when keys are exact, both sides are streamable formats, combined size is at least 32 MiB, and `duckdb` is importable. A 200k-row synthetic CSV slow test passes (regression check only, not a general performance promise); fuzzy keys and XLSX remain on the in-memory engine.
 
-**Which formats are supported?** CSV, TSV, and Excel (`.xlsx`, single or multiple sheets); since v0.2 (awaiting release), `.parquet` files and tables or views in `.duckdb` / `.ddb` databases are supported too (requires `pip install "recon-diff[duckdb]"`; name the database table via `left.table` / `right.table` or `--left-table` / `--right-table`). CSV / TSV encoding is auto-detected among UTF-8, UTF-8 BOM, UTF-16, and GB18030.
+**Which formats are supported?** CSV, TSV, and Excel (`.xlsx`, single or multiple sheets); since v0.2, `.parquet` files and tables or views in `.duckdb` / `.ddb` databases are supported too (requires `pip install "recon-diff[duckdb]"`; name the database table via `left.table` / `right.table` or `--left-table` / `--right-table`). CSV / TSV encoding is auto-detected among UTF-8, UTF-8 BOM, UTF-16, and GB18030.
 
 **How accurate is attribution?** Attribution is a candidate explanation with evidence and hints, not an automatic verdict. Unexplained parts are listed explicitly, and declaring definitions in the config improves accuracy.
 
@@ -297,11 +297,11 @@ Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation rati
 
 **v0.1.x post-release operations**: bilingual FAQ, English long-form article, Issue Forms, and feedback workflow (D13–D14; documentation and template updates, with the 0.1.0 package unchanged).
 
-**v0.2 (features implemented, awaiting release confirmation)**
+**v0.2.0 (released)**
 
 - [x] Read-only DuckDB adapters: Parquet and `.duckdb` / `.ddb` tables or views (`recon-diff[duckdb]`; read-only, external access disabled, no arbitrary SQL, D15)
 - [x] Streaming exact-key engine for large files: chunked CSV / TSV / Parquet / DuckDB reads, sorting and merging through a temporary DuckDB database, plus `engine` config and `--stream/--no-stream` (fuzzy keys and XLSX stay in memory, D16)
-- [ ] Version bump, tag, PyPI, and GitHub Release (awaiting confirmation)
+- [x] Version `0.2.0`, tag `v0.2.0`, PyPI, and GitHub Release
 
 **v0.3**: multi-party reconciliation (A/B/C cross-check), baseline comparison (yesterday's diff vs today's diff), and automated weekly reports.
 
@@ -317,7 +317,7 @@ Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation rati
 - Example 2 (orders / column mapping + grain): [examples/orders-recon/README.md](examples/orders-recon/README.md) (Simplified Chinese)
 - Synthetic benchmarks: [examples/benchmarks/README.md](examples/benchmarks/README.md) (Simplified Chinese)
 - PyPI: [pypi.org/project/recon-diff](https://pypi.org/project/recon-diff/)
-- GitHub Release: [v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0)
+- GitHub Release: [v0.2.0](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0) (earlier: [v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0))
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
 - GitHub Action guide: [docs/github-action.md](docs/github-action.md) (Simplified Chinese)
 - English long-form article (why two reports disagree): [docs/articles/why-reports-disagree.md](docs/articles/why-reports-disagree.md)

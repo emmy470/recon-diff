@@ -1,18 +1,18 @@
-# 发布后运营手册（v0.1.x）
+# 发布后运营手册（v0.2.x）
 
-本文件供维护者使用：记录 v0.1.0 发布后的运营检查清单、反馈处理方式、传播草稿与复盘模板。**这里的内容不会自动发布，也不构成对外事实声明；发布到任何渠道前必须按当时实际情况核对并替换日期、链接与数字。**
+本文件供维护者使用：记录 v0.2.0 发布后的运营检查清单、反馈处理方式、传播草稿与复盘模板。**这里的内容不会自动发布，也不构成对外事实声明；发布到任何渠道前必须按当时实际情况核对并替换日期、链接与数字。**
 
 ## 1. 当前基线（2026-12-21）
 
-- `recon-diff 0.1.0` 已于 2026-12-20 发布到 PyPI 与 GitHub Release（tag `v0.1.0`）；`publish-pypi` 工作流 `build` / `publish` 均通过。
+- `recon-diff 0.2.0` 已于 2026-12-21 发布到 PyPI 与 GitHub Release（tag `v0.2.0`）；`publish-pypi` 工作流 `build` / `publish` 均通过。上一版本 `0.1.0` 于 2026-12-20 发布。
 - 仓库当前为 1 star、0 fork、0 个外部 Issue / 外部公开案例；尚无首批外部用户反馈，也尚无外部采用声明。作者自测、`examples/` 与 20 组合成基准不计为外部案例。
-- 当前已知 P0 bug：无。v0.1.0 发布后仅进行文档、Issue 模板与测试契约变更，不改运行时代码与已发布产物。
+- 当前已知 P0 bug：无。v0.2.0 新增只读 Parquet / DuckDB 适配与大文件精确流式引擎；核心离线边界不变（本地只读、不执行任意 SQL、不联网）。
 - 详细进度、测试数与发布证据记录在父工作区的 `工作进度说明/P3-progress.md`。
 
 ## 2. 发布后 0–7 天检查清单
 
-- [ ] 核对 PyPI `recon-diff` 0.1.0 文件、publish attestation、GitHub Release 附件与 tag `v0.1.0` 指向一致。
-- [ ] 核对 `uses: emmy470/recon-diff@v0.1.0` 在示例工作流可用，CI 与 `action-self-test` 在 `main` 全绿。
+- [ ] 核对 PyPI `recon-diff` 0.2.0 文件、publish attestation、GitHub Release 附件与 tag `v0.2.0` 指向一致。
+- [ ] 核对 `uses: emmy470/recon-diff@v0.2.0` 在示例工作流可用，CI 与 `action-self-test` 在 `main` 全绿。
 - [ ] 每天查看 Issues / PR：Bug、Feature、Reconciliation case 按 [反馈与脱敏指南](feedback.md) 分诊；缺少复现先要最小合成样例，不凭猜测修。
 - [ ] 同类问题出现两次：补进 [FAQ](faq.md) 与 [FAQ (English)](faq.en.md)，必要时补最小测试。
 - [ ] 确认外部反馈与案例后才更新“谁在用 / 用户案例”；未获书面许可或未脱敏时只记录在内部进度表，不公开引用。
@@ -39,13 +39,13 @@
 | T+7 | 2026-12-27 | 待记录 | 待记录 | 待记录 | 待复盘 |
 | T+30 | 2027-01-19 | 待记录 | 待记录 | 待记录 | 待复盘 |
 
-复盘问题：哪些渠道带来真实反馈？FAQ 新增了哪些问题？是否有规则误报或高频缺失规则？是否具备进入 v0.2（DuckDB / 流式）的条件？
+复盘问题：哪些渠道带来真实反馈？FAQ 新增了哪些问题？是否有规则误报或高频缺失规则？是否具备进入 v0.3（多方对账 / 基线对比 / 周报）的条件？
 
 ## 5. 首批用户反馈记录
 
 | 日期 | 来源渠道 | 版本 | 问题 / 场景摘要 | 是否允许公开引用 | 状态 | 关联 Issue |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-21 | — | 0.1.0 | 尚无外部反馈（作者自测与 20 组合成基准不计为外部案例） | — | — | — |
+| 2026-12-21 | — | 0.2.0 | 尚无外部反馈（作者自测与 20 组合成基准不计为外部案例） | — | — | — |
 
 收到真实反馈后，只记录**脱敏摘要**与是否获准公开引用；完整复现留在 Issue 或本地，不把真实数据写入仓库。
 
@@ -55,7 +55,7 @@
 
 发布前统一核对：
 
-- 只引用当前版本真实具备的能力与真实数字；不要写“全自动归因”“准确率 100%”“支持数据库直连”等未实现承诺。
+- 只引用当前版本真实具备的能力与真实数字；不要写“全自动归因”“准确率 100%”“支持远程数据库直连”等未实现承诺。
 - 合成示例 `examples/gmv-recon` 的可复算数字：缺失 4 行 / 变更 2 行，净差额 `-4830.00`，`filter_membership` 解释 `3000.00`，`currency` 解释 `1830.00`，残差 `0.00`。它完全由程序合成。
 - 20/20 是作者对 20 组合成基准的回归验证，不是外部采用或任意真实数据的准确率承诺。
 - 不在未获同意时引用任何公司名、个人案例或 Star 数；不要把“待提交 PR”或“作者自测”写成外部采用。
@@ -75,7 +75,7 @@ Two exports from the same month rarely disagree for no reason. Usually a filter,
 
 In the synthetic `gmv-recon` example (11 rows vs 7 rows, 6 differences), `filter_membership` accounts for 3000.00 of missing REFUNDED rows and `currency` accounts for 1830.00 of CNY-vs-USD differences, leaving zero residual on a net delta of -4830.00. It also writes Markdown / HTML / Excel / JSON reports, exits 0 / 1 / 2 for CI gating, and has a composite GitHub Action with a job summary, artifact, and PR comment.
 
-Current limits are explicit: v0.1 is CSV / Excel only, processes in memory with pandas (1M-row exact target ≤ 3 minutes; about 14 seconds on my development machine, reference only), has no custom-rule plugin API, and keeps unexplained differences in the residual. v0.2 plans DuckDB / streaming. The 20 synthetic benchmarks hit 20/20 against the built-in rules, which is my own regression check — not external adoption.
+Current scope is explicit: v0.2 reads local CSV / TSV / XLSX / Parquet and local DuckDB tables or views (read-only, no arbitrary SQL, no remote database connections), adds a streaming exact-key engine for large files, has no custom-rule plugin API, and keeps unexplained differences in the residual. Fuzzy keys and XLSX remain in memory (1M-row exact target ≤ 3 minutes; about 14 seconds on my development machine, reference only). The 20 synthetic benchmarks hit 20/20 against the built-in rules, which is my own regression check — not external adoption.
 
 Install: `pipx install recon-diff`. Code and docs: https://github.com/emmy470/recon-diff
 
@@ -93,7 +93,7 @@ Feedback I would find most useful: which definition gaps you hit in your own mon
 1. 用合成示例 `examples/gmv-recon` 说明差异事实与候选归因的区别：左 11 行、右 7 行，缺失 4 / 变更 2，净差额 `-4830.00`，`filter_membership` + `currency` 解释 `4830.00`、残差 `0.00`。
 2. 给出 7 条规则与「候选 + 证据 + 建议」的定位；说明解释率、绝对差额、残差净额的口径，以及 `case-15` 保持 100% 残差的反例。
 3. 展示四件套报告与退出码 `0 / 1 / 2`、GitHub Action 的工作流摘要 / artifact / PR 评论。
-4. 明确边界：不连数据库、不支持自定义规则 API、v0.1 内存处理、20/20 是作者自测；所有示例均为合成数据。
+4. 明确边界：只读本地 Parquet / DuckDB 文件或表、不连接远程数据库、不接受任意 SQL、不支持自定义规则 API；流式仅 exact 主键，fuzzy 与 XLSX 走内存路径；20/20 是作者自测；所有示例均为合成数据。
 5. 结尾邀请读者用合成数据复现并提交脱敏案例，不直接索要 Star。
 
 链接：中文长文 [docs/articles/why-reports-disagree.zh.md](articles/why-reports-disagree.zh.md)、仓库 https://github.com/emmy470/recon-diff、PyPI https://pypi.org/project/recon-diff/。
@@ -106,14 +106,14 @@ Feedback I would find most useful: which definition gaps you hit in your own mon
 
 **正文草稿**
 
-对账时“差在哪”和“为什么差”经常混在一起查。`recon-diff` 先把两份 CSV / TSV / Excel 按主键对齐，列出新增 / 缺失 / 变更，再用 7 条规则给出候选归因、证据、解释金额与残差——不承诺全自动结论，解释不了的部分会明确留下。
+对账时“差在哪”和“为什么差”经常混在一起查。`recon-diff` 先把两份 CSV / TSV / Excel（v0.2 还支持 Parquet 与本地 DuckDB 表 / 视图）按主键对齐，列出新增 / 缺失 / 变更，再用 7 条规则给出候选归因、证据、解释金额与残差——不承诺全自动结论，解释不了的部分会明确留下。
 
-支持终端 / Markdown / HTML / Excel / JSON 报告，退出码 0 / 1 / 2 可接 CI，也有 GitHub Action。示例数据全部是合成的；当前版本只处理导出文件，不直连数据库。仓库：https://github.com/emmy470/recon-diff （Apache-2.0）。想听听大家月结对账里最常见的口径差异是什么。
+支持终端 / Markdown / HTML / Excel / JSON 报告，退出码 0 / 1 / 2 可接 CI，也有 GitHub Action。v0.2 新增大文件精确流式引擎（exact 主键）；示例数据全部是合成的，当前版本只读取本地文件 / 数据库文件，不连接远程数据库，也不执行任意 SQL。仓库：https://github.com/emmy470/recon-diff （Apache-2.0）。想听听大家月结对账里最常见的口径差异是什么。
 
 ## 7. 话术与风险边界
 
 - 归因是候选解释，不是自动判决；报告必须保留残差并给证据与核对建议。
-- v0.1 不连接数据库、不做流式处理、不支持自定义规则插件 API；v0.2 才评估 DuckDB 读 Parquet 与流式。
+- v0.2 只读本地 Parquet / `.duckdb` / `.ddb` 表或视图（`read_only=True` + `enable_external_access=False`，不接受任意 SQL），不连接远程数据库；流式仅支持 exact 主键，fuzzy 与 XLSX 为内存路径；不支持自定义规则插件 API。
 - 核心 CLI 离线；GitHub Action 会把 Markdown 报告发到当前仓库 PR 评论、写 Job Summary 与上传 artifact，公开仓库必须先脱敏。
 - 不编造数据、用户、Star、客户案例或响应时间承诺；响应目标见 [feedback.md](feedback.md)，不是 SLA。
 - 若后续在 PyPI 项目页补充项目链接或元数据，保持与 `pyproject.toml` 的 `[project.urls]` 一致。

@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-21
+
 ### Added
 
 - D16 大文件流式精确对账引擎：新增 `src/recon_diff/compare/streaming.py`（分块读取 CSV / TSV /
@@ -32,6 +34,9 @@
   `examples/orders-recon` 的可复算合成数字，并明确 20/20 基准为作者自测而非外部采用。
 - `tests/test_docs.py` 文档契约测试：校验本地 Markdown 链接存在、中英文 README 标题数量一致、
   中英文 FAQ 问题数一致、文章互链、示例关键数字与 CLI 实测一致、Issue 表单 YAML 可解析。
+- v0.2.0 发布：2026-12-21 通过 PyPI Trusted Publishing 发布 `recon-diff 0.2.0`
+  （`recon_diff-0.2.0-py3-none-any.whl` / `recon_diff-0.2.0.tar.gz`，附 publish attestation），
+  GitHub Release `v0.2.0` 同步上传发行文件。
 
 ### Changed
 
@@ -39,8 +44,7 @@
   `docs/github-action.md`，使 Parquet / DuckDB（经配置 `left.table` / `right.table`）与流式引擎可在
   Action 中使用（`v0.1.0` 标签保持不变）；Action 暂不新增 `left_table` / `right_table` 输入。
 - 中英文 README、`docs/config.md`、`docs/faq.md` / `docs/faq.en.md`、配置模板与 `tests/test_docs.py`
-  同步 v0.2 的 DuckDB / Parquet 与流式引擎说明；保持中英文 README 各 15 个 H2、FAQ 各 14 问，
-  并如实标注 v0.2 功能已在 `main` 完成、版本号与发布待确认。
+  同步 v0.2 的 DuckDB / Parquet 与流式引擎说明；保持中英文 README 各 15 个 H2、FAQ 各 14 问。
 - 中英文 README 的常见问题与文档索引补充完整 FAQ、英文长文、反馈指南与运营手册入口，并如实说明
   当前暂无外部公开用户案例。
 - `CONTRIBUTING.md` 增加反馈渠道、Issue 表单与运营文档约定。
@@ -103,5 +107,6 @@
   Trusted Publishing 发布 `recon-diff 0.1.0`（`recon_diff-0.1.0-py3-none-any.whl` /
   `recon_diff-0.1.0.tar.gz`，附 publish attestation），干净环境 `pipx install recon-diff==0.1.0` 验收通过。
 
-[Unreleased]: https://github.com/emmy470/recon-diff/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/emmy470/recon-diff/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/emmy470/recon-diff/releases/tag/v0.2.0
 [0.1.0]: https://github.com/emmy470/recon-diff/releases/tag/v0.1.0
