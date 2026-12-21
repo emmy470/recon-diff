@@ -35,6 +35,21 @@ from recon_diff.report.multi import (
     render_multi_html,
     render_multi_markdown,
 )
+from recon_diff.report.weekly import (
+    WEEKLY_CONSOLE_MAX_ITEMS,
+    WEEKLY_REPORT_MAX_ITEMS,
+    render_weekly_console,
+    render_weekly_html,
+    render_weekly_markdown,
+    weekly_new_rows,
+    weekly_overview_rows,
+    weekly_recurring_rows,
+    weekly_rule_rows,
+    weekly_scope_rows,
+    weekly_snapshot_rows,
+    weekly_summary,
+    weekly_transition_rows,
+)
 
 __all__ = [
     "BASELINE_CONSOLE_MAX_ENTRIES",
@@ -44,6 +59,8 @@ __all__ = [
     "MULTI_CONSOLE_MAX_ISSUES",
     "RESIDUAL_ID_LIMIT",
     "SHEET_NAMES",
+    "WEEKLY_CONSOLE_MAX_ITEMS",
+    "WEEKLY_REPORT_MAX_ITEMS",
     "ReportExplanation",
     "ReportItem",
     "ReportView",
@@ -66,6 +83,17 @@ __all__ = [
     "render_multi_console",
     "render_multi_html",
     "render_multi_markdown",
+    "render_weekly_console",
+    "render_weekly_html",
+    "render_weekly_markdown",
     "text_value",
+    "weekly_new_rows",
+    "weekly_overview_rows",
+    "weekly_recurring_rows",
+    "weekly_rule_rows",
+    "weekly_scope_rows",
+    "weekly_snapshot_rows",
+    "weekly_summary",
+    "weekly_transition_rows",
     "write_excel",
 ]

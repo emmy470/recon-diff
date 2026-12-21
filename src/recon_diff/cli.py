@@ -1,4 +1,4 @@
-"""recon-diff 命令行入口：compare / explain / init / multi / baseline / gui。"""
+"""recon-diff 命令行入口：compare / explain / init / multi / baseline / weekly / gui。"""
 
 from __future__ import annotations
 
@@ -22,15 +22,19 @@ from recon_diff.io.writers import (
     build_baseline_payload,
     build_multi_payload,
     build_result_payload,
+    build_weekly_payload,
     load_diff_result_json,
     write_baseline_reports,
     write_multi_reports,
     write_reports,
+    write_weekly_reports,
 )
 from recon_diff.multi import MultiResult, parse_multi_inputs, run_multi
 from recon_diff.report import ReportView, build_report, render_console, render_markdown
 from recon_diff.report.baseline import render_baseline_console, render_baseline_markdown
 from recon_diff.report.multi import render_multi_console, render_multi_markdown
+from recon_diff.report.weekly import render_weekly_console, render_weekly_markdown
+from recon_diff.weekly import WeeklyResult, parse_weekly_inputs, run_weekly
 
 app = typer.Typer(
     name="recon-diff",
@@ -138,6 +142,17 @@ def _emit_baseline(result: BaselineResult, fmt: str) -> None:
         typer.echo(render_baseline_markdown(result), nl=False)
     else:
         payload = build_baseline_payload(result)
+        typer.echo(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+
+
+def _emit_weekly(result: WeeklyResult, fmt: str) -> None:
+    """按 --format 把周报结果输出到标准输出（text / md / json）。"""
+    if fmt == "text":
+        render_weekly_console(result, console=_out_console())
+    elif fmt == "md":
+        typer.echo(render_weekly_markdown(result), nl=False)
+    else:
+        payload = build_weekly_payload(result)
         typer.echo(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
 
 
@@ -464,6 +479,52 @@ def baseline(
                 err=True,
             )
         _emit_baseline(result, fmt_value)
+        exit_code = 1 if result.has_new_differences else 0
+    except ReconError as exc:
+        _fail(exc)
+    except OSError as exc:
+        _fail(ReconError(f"文件读写失败: {exc}"))
+    raise typer.Exit(code=exit_code)
+
+
+@app.command()
+def weekly(
+    inputs: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--input",
+            help="快照输入，格式 LABEL=PATH（可重复）；省略标签时取所在目录名。",
+        ),
+    ] = None,
+    directory: Annotated[
+        Path | None,
+        typer.Option(
+            "--dir",
+            help="递归扫描该目录下的 diff-result.json（按相对路径排序，标签取相对父目录）。",
+        ),
+    ] = None,
+    fmt: Annotated[str, typer.Option("--format", help="标准输出格式：text / md / json。")] = "text",
+    out: Annotated[
+        Path | None,
+        typer.Option(
+            "--out",
+            help="输出目录：写出 weekly-report.md / weekly-report.html / weekly-result.json。",
+        ),
+    ] = None,
+) -> None:
+    """周报：汇总多份 diff-result.json，输出逐期概览、相邻期变化与规则累计。"""
+    exit_code = 0
+    try:
+        fmt_value = _normalize_format(fmt)
+        parsed = parse_weekly_inputs(inputs or [], directory=directory)
+        result = run_weekly(parsed)
+        if out is not None:
+            write_weekly_reports(out, result)
+            typer.echo(
+                f"已写出周报：{out}（weekly-report.md / weekly-report.html / weekly-result.json）",
+                err=True,
+            )
+        _emit_weekly(result, fmt_value)
         exit_code = 1 if result.has_new_differences else 0
     except ReconError as exc:
         _fail(exc)
