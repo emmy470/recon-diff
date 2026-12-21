@@ -1,0 +1,55 @@
+name: Feature request
+description: Propose a capability or attribution rule with a concrete reconciliation use case
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the reconciliation problem before the implementation. Use
+        synthetic or redacted data only; never include real reports, customer
+        data, internal hosts, or credentials.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What reconciliation or CI workflow fails or stays manual today?
+    validations:
+      required: true
+  - type: textarea
+    id: use_case
+    attributes:
+      label: Use case
+      description: Which two reports, grain, key, and definition gap are involved? A small synthetic example helps most.
+    validations:
+      required: true
+  - type: textarea
+    id: proposed
+    attributes:
+      label: Proposed behavior or contract
+      description: CLI, config, report, or rule behavior; include compatibility impact. For a new rule, list trigger conditions, expected evidence, and a counterexample.
+    validations:
+      required: true
+  - type: textarea
+    id: test_plan
+    attributes:
+      label: Test plan
+      description: Synthetic fixture, expected diff classification, expected attribution or residual, and exit code.
+    validations:
+      required: true
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: Out of scope
+      description: What should this request deliberately not cover?
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I removed secrets, internal hosts, customer data, and unredacted real reports.
+          required: true
+        - label: I searched existing issues and the roadmap.
+          required: true

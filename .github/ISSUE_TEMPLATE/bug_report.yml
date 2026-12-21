@@ -1,0 +1,76 @@
+name: Bug report
+description: Report a reproducible CLI, report, or GitHub Action failure
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Use synthetic or redacted data only — never
+        paste real reports, customer data, internal hosts, or credentials.
+        For a security issue, use the private advisory link on the new-issue page.
+        Read the FAQ and the feedback guide first.
+  - type: input
+    id: version
+    attributes:
+      label: recon-diff version
+      description: Output of `recon-diff --version`
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Python version and operating system
+      placeholder: "Python 3.11.9 / Windows 11"
+    validations:
+      required: true
+  - type: dropdown
+    id: channel
+    attributes:
+      label: How are you running it?
+      options:
+        - CLI (PyPI / pipx / uv / pip)
+        - CLI (from source)
+        - GitHub Action
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Exact command, minimal config, and synthetic or redacted CSV/TSV/XLSX snippets.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: Include the exit code, error message, and a short report tail if relevant.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Report excerpts, screenshots, or related observations.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I removed secrets, internal hosts, customer data, and unredacted real reports.
+          required: true
+        - label: I searched existing issues and read the FAQ.
+          required: true

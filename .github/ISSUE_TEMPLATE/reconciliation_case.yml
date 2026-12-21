@@ -1,0 +1,67 @@
+name: Reconciliation case
+description: Share a redacted or fully synthetic real-world reconciliation case
+title: "[case] "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for sharing a case. Submit only fully synthetic or properly
+        redacted data — never upload real reports, customer records, internal
+        table names, credentials, or unredacted screenshots. Reports, diffs,
+        comments, and attachments are public. The author's self-tests and the
+        20 synthetic benchmarks are not counted as external cases, and a case
+        is quoted in docs only with your explicit permission below.
+  - type: input
+    id: version
+    attributes:
+      label: recon-diff version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python version, and install method (pipx / uv / pip / GitHub Action)
+      placeholder: "Linux / Python 3.12 / pipx"
+    validations:
+      required: true
+  - type: textarea
+    id: scenario
+    attributes:
+      label: Scenario
+      description: What are the two reports (source, grain, key, approximate row counts, value columns)? Use generic names instead of internal system names.
+    validations:
+      required: true
+  - type: textarea
+    id: definitions
+    attributes:
+      label: Known or suspected definition gaps
+      description: Filters, time windows, currency, deduplication, grain, rounding, late data, or anything else you suspected before running the tool.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Synthetic or redacted reproduction
+      description: Small synthetic files, config excerpt, and the exact command. Do not attach real data.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Actual result
+      description: Exit code, matched rules, explained amount and ratio, residual, and what was useful or missing.
+      render: shell
+    validations:
+      required: true
+  - type: checkboxes
+    id: permissions
+    attributes:
+      label: Privacy and permission
+      options:
+        - label: I confirm this case contains no real customer, employee, or confidential business data, and no credentials or internal hosts.
+          required: true
+        - label: I agree that maintainers may quote this redacted or synthetic case in docs or articles with attribution (optional).

@@ -242,7 +242,8 @@ steps:
 ## Who uses it
 
 - **Dogfooding**: the author uses `recon-diff` to reconcile BI exports against warehouse ADS results. Everything under `examples/` is synthetic; no real company data is included.
-- Share your own reconciliation case (redact it first): [Issues](https://github.com/emmy470/recon-diff/issues).
+- There are no public external user cases yet; the author's self-tests and the 20 synthetic benchmarks are regression checks, not external adoption. See the [English FAQ](docs/faq.en.md) and [FAQ (Chinese)](docs/faq.md).
+- Share your own reconciliation case (read the [feedback and redaction guide](docs/feedback.md) first; use synthetic or redacted data): [Issues](https://github.com/emmy470/recon-diff/issues).
 
 ## How it differs from alternatives
 
@@ -269,6 +270,12 @@ steps:
 
 **How does it relate to `metriccontract`?** `metriccontract` governs SQL metric definitions; `recon-diff` explains differences between exported results — two independent tools on the same theme.
 
+**What if a difference is not attributed?** The report keeps the residual and uncovered difference items instead of forcing an explanation. Check whether the config declares time columns, time zone, filters, currency columns, exchange rates, and cutoff first. v0.1 has no custom-rule plugin API; if the gap remains, submit a minimal synthetic fixture or rule request via the [feedback and redaction guide](docs/feedback.md).
+
+**In CI, how do `fail_on: never` and `has_differences` differ?** `fail_on: never` only maps the difference exit code `1` to `0`; configuration or input errors with code `2` still fail the step, and `has_differences` stays `true` — differences are never disguised as all clear.
+
+Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation ratio and residual, performance, exit codes, and feedback): [docs/faq.en.md](docs/faq.en.md) ｜ 中文：[docs/faq.md](docs/faq.md)
+
 ## Roadmap
 
 **v0.1.0 (released)**
@@ -285,6 +292,8 @@ steps:
 - [x] Composite GitHub Action, cross-platform self-test workflow, and Chinese long-form article (D11)
 - [x] PyPI publishing and the v0.1.0 GitHub Release (D12)
 
+**v0.1.x post-release operations**: bilingual FAQ, English long-form article, Issue Forms, and feedback workflow (D13–D14; documentation and template updates, with the 0.1.0 package unchanged).
+
 **v0.2**: read-only database adapters (DuckDB over Parquet first) and streaming for large files.
 
 **v0.3**: multi-party reconciliation (A/B/C cross-check), baseline comparison (yesterday's diff vs today's diff), and automated weekly reports.
@@ -293,6 +302,9 @@ steps:
 
 - License: [Apache-2.0](LICENSE)
 - Contributing guide: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Full FAQ: [docs/faq.en.md](docs/faq.en.md) ｜ FAQ (Chinese): [docs/faq.md](docs/faq.md)
+- Feedback and redaction guide: [docs/feedback.md](docs/feedback.md) (Simplified Chinese)
+- Post-release operations handbook (maintainers): [docs/operations.md](docs/operations.md) (Simplified Chinese)
 - Configuration reference: [docs/config.md](docs/config.md) (Simplified Chinese)
 - Example 1 (GMV / filter + currency): [examples/gmv-recon/README.md](examples/gmv-recon/README.md) (Simplified Chinese)
 - Example 2 (orders / column mapping + grain): [examples/orders-recon/README.md](examples/orders-recon/README.md) (Simplified Chinese)
@@ -301,10 +313,11 @@ steps:
 - GitHub Release: [v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0)
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
 - GitHub Action guide: [docs/github-action.md](docs/github-action.md) (Simplified Chinese)
+- English long-form article (why two reports disagree): [docs/articles/why-reports-disagree.md](docs/articles/why-reports-disagree.md)
 - Chinese long-form article (why two reports disagree): [docs/articles/why-reports-disagree.zh.md](docs/articles/why-reports-disagree.zh.md) (Simplified Chinese)
 - Chinese README: [README.md](README.md)
 
-Detailed guides are currently available in Simplified Chinese.
+Configuration, GitHub Action, feedback, and operations guides are currently available in Simplified Chinese; the FAQ and long-form article are available in both languages.
 
 ### Author and acknowledgements
 

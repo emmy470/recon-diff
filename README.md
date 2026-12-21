@@ -242,7 +242,8 @@ steps:
 ## 谁在用
 
 - **dogfooding**：作者本人用 `recon-diff` 对账 BI 导出与数仓 ADS 结果；仓库内 `examples/` 全部为合成数据，不含任何企业真实数据。
-- 欢迎提交你的对账案例（请先脱敏）：[Issues](https://github.com/emmy470/recon-diff/issues)。
+- 当前尚无外部公开用户案例；作者自测与 20 组合成基准只用于回归验证，不计为外部采用，详见 [English FAQ](docs/faq.en.md) 与 [常见问题](docs/faq.md)。
+- 欢迎提交你的对账案例（请先阅读[反馈与脱敏指南](docs/feedback.md)，使用合成或脱敏数据）：[Issues](https://github.com/emmy470/recon-diff/issues)。
 
 ## 与其他方案的差异
 
@@ -269,6 +270,12 @@ steps:
 
 **和 `metriccontract` 的关系？** `metriccontract` 管 SQL 口径定义，`recon-diff` 管导出结果差异，同一主题的两个独立工具。
 
+**归因没有解释出差异怎么办？** 报告会保留残差与未覆盖的差异项，不会硬凑解释。先检查配置里是否声明了时间列、时区、过滤条件、币种列、汇率与截止时刻；v0.1 不提供自定义规则插件 API，仍无法解释时可按[反馈与脱敏指南](docs/feedback.md)提交最小合成样例或新规则需求。
+
+**CI 里 `fail_on: never` 和 `has_differences` 有什么区别？** `fail_on: never` 只把“存在差异”的退出码 `1` 折算为 `0`，配置或输入错误 `2` 仍会让步骤失败；`has_differences` 仍为 `true`，不会把有差异伪装成无差异。
+
+完整 FAQ（隐私边界、格式与编码、7 条规则、解释率与残差口径、性能、退出码与反馈）：[docs/faq.md](docs/faq.md) ｜ English: [docs/faq.en.md](docs/faq.en.md)
+
 ## 路线图
 
 **v0.1.0（已发布）**
@@ -285,6 +292,8 @@ steps:
 - [x] 复合型 GitHub Action、跨平台自测工作流与中文长文（D11）
 - [x] PyPI 发布与 v0.1.0 GitHub Release（D12）
 
+**v0.1.x 发布后运营**：中英文 FAQ、英文长文、Issue 模板与反馈流程（D13–D14，文档与模板更新，不改变 0.1.0 包内容）。
+
 **v0.2**：只读数据库适配（DuckDB 读 Parquet 起步）、大文件流式处理。
 
 **v0.3**：多方对账（A/B/C 交叉）、基线对比（昨天差异 vs 今天差异）、周报自动生成。
@@ -293,6 +302,9 @@ steps:
 
 - 许可证：[Apache-2.0](LICENSE)
 - 贡献指南：[CONTRIBUTING.md](CONTRIBUTING.md)
+- 完整 FAQ：[docs/faq.md](docs/faq.md) ｜ English FAQ：[docs/faq.en.md](docs/faq.en.md)
+- 反馈与脱敏指南：[docs/feedback.md](docs/feedback.md)
+- 发布后运营手册（维护者）：[docs/operations.md](docs/operations.md)
 - 配置说明：[docs/config.md](docs/config.md)
 - 示例一（GMV / 过滤 + 币种）：[examples/gmv-recon/README.md](examples/gmv-recon/README.md)
 - 示例二（订单 / 列名映射 + 粒度）：[examples/orders-recon/README.md](examples/orders-recon/README.md)
@@ -302,6 +314,7 @@ steps:
 - 更新日志：[CHANGELOG.md](CHANGELOG.md)
 - GitHub Action 使用指南：[docs/github-action.md](docs/github-action.md)
 - 中文长文（两张报表为什么对不上）：[docs/articles/why-reports-disagree.zh.md](docs/articles/why-reports-disagree.zh.md)
+- English long-form article (why two reports disagree): [docs/articles/why-reports-disagree.md](docs/articles/why-reports-disagree.md)
 - English README：[README.en.md](README.en.md)
 
 ### 作者与致谢

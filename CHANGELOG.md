@@ -5,6 +5,28 @@
 
 ## [Unreleased]
 
+### Added
+
+- D13–D14 运营缓冲与反馈渠道：新增 GitHub Issue 表单（Bug report / Feature request / Reconciliation
+  case）、`config.yml` 联系入口与 `.github/SECURITY.md`；新增 `docs/feedback.md`（脱敏清单、
+  最小复现要求、反馈分级与处理流程）与 `docs/operations.md`（发布后检查清单、补丁发布流程、
+  传播草稿、复盘模板与首批反馈记录表，明确不编造外部用户、Star 或案例）。
+- 中英文完整 FAQ：`docs/faq.md` 与 `docs/faq.en.md`，覆盖离线与 Action 隐私边界、CSV / TSV / XLSX
+  格式与编码、7 条归因规则、解释率 / 绝对差额 / 残差口径、空值与容差边界、主键重复与粒度、
+  性能与大文件限制、安装平台、退出码 `0` / `1` / `2`、Action `fail_on` 与 `has_differences`、
+  示例复现及反馈方式。
+- 英文长文 `docs/articles/why-reports-disagree.md`，与中文长文
+  `docs/articles/why-reports-disagree.zh.md` 互链；沿用 `examples/gmv-recon` 与
+  `examples/orders-recon` 的可复算合成数字，并明确 20/20 基准为作者自测而非外部采用。
+- `tests/test_docs.py` 文档契约测试：校验本地 Markdown 链接存在、中英文 README 标题数量一致、
+  中英文 FAQ 问题数一致、文章互链、示例关键数字与 CLI 实测一致、Issue 表单 YAML 可解析。
+
+### Changed
+
+- 中英文 README 的常见问题与文档索引补充完整 FAQ、英文长文、反馈指南与运营手册入口，并如实说明
+  当前暂无外部公开用户案例。
+- `CONTRIBUTING.md` 增加反馈渠道、Issue 表单与运营文档约定。
+
 ## [0.1.0] - 2026-12-20
 
 ### Added

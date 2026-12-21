@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Read the FAQ first
+    url: https://github.com/emmy470/recon-diff/blob/main/docs/faq.md
+    about: Privacy boundary, formats, attribution rules, performance, exit codes, and CI usage.
+  - name: Feedback and redaction guide
+    url: https://github.com/emmy470/recon-diff/blob/main/docs/feedback.md
+    about: How to build a minimal, redacted or synthetic reproduction and what response to expect.
+  - name: Security report
+    url: https://github.com/emmy470/recon-diff/security/advisories/new
+    about: Report a vulnerability privately; do not post secrets, real data, or exploit details publicly.
