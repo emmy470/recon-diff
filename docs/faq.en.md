@@ -1,6 +1,6 @@
 # Frequently Asked Questions (FAQ)
 
-This page summarizes common questions about `recon-diff` (the current release is `0.2.0`, including read-only DuckDB / Parquet adapters and the streaming exact-key engine): privacy boundaries, input formats, attribution semantics, performance, CI integration, and feedback. Field names and defaults are defined in the [configuration reference](config.md) (Simplified Chinese); GitHub Action details are in the [GitHub Action guide](github-action.md) (Simplified Chinese); for the full narrative see [Why two reports disagree](articles/why-reports-disagree.md). 中文版：[常见问题（FAQ）](faq.md).
+This page summarizes common questions about `recon-diff` (the current release is `0.3.0`, including read-only DuckDB / Parquet adapters, the streaming exact-key engine, and the Windows / Linux / macOS desktop GUI with standalone executables): privacy boundaries, input formats, attribution semantics, performance, CI integration, and feedback. Field names and defaults are defined in the [configuration reference](config.md) (Simplified Chinese); desktop builds are described in the [desktop guide](desktop.md) (Simplified Chinese); GitHub Action details are in the [GitHub Action guide](github-action.md) (Simplified Chinese); for the full narrative see [Why two reports disagree](articles/why-reports-disagree.md). 中文版：[常见问题（FAQ）](faq.md).
 
 ## Is my data uploaded to the cloud? What is the privacy boundary?
 
@@ -36,7 +36,7 @@ The more complete your configuration, the more meaningful the evidence: time col
 
 ## Which attribution rules are built in? How are explanation ratio and residual calculated?
 
-v0.2.0 ships 7 rules:
+The current release ships 7 rules:
 
 - `filter_membership`: missing or added rows are concentrated in one value of a category column (status / type / flag), and that value is almost absent on the other side;
 - `time_window`: differences cluster in the same hour or around a day boundary, or changed rows show a systematic time offset; needs a declared time column and boundary minutes;
@@ -149,7 +149,7 @@ See the comparison table in [README.en.md](../README.en.md#how-it-differs-from-a
 
 Follow the [feedback and redaction guide](feedback.md) (Simplified Chinese). The repository provides three Issue Forms: Bug report, Feature request, and Reconciliation case. Read this FAQ and search existing issues first.
 
-Public issues, PR comments, and attachments are visible to repository readers. Before posting, remove real customer names, order IDs, phone numbers, internal table names, connection strings, tokens, cookies, and internal URLs; the best reproduction is a minimal synthetic dataset. Report security vulnerabilities privately through GitHub Security Advisory instead of posting exploit details publicly. The current version is `0.2.0`; include `recon-diff --version`, OS and Python version, exact command, expected result, actual result, and exit code.
+Public issues, PR comments, and attachments are visible to repository readers. Before posting, remove real customer names, order IDs, phone numbers, internal table names, connection strings, tokens, cookies, and internal URLs; the best reproduction is a minimal synthetic dataset. Report security vulnerabilities privately through GitHub Security Advisory instead of posting exploit details publicly. The current version is `0.3.0`; include `recon-diff --version`, OS and Python version (for desktop builds, the Windows / Linux / macOS version), exact command or UI steps, expected result, actual result, and exit code.
 
 ```shell
 recon-diff --version

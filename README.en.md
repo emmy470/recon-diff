@@ -13,13 +13,12 @@
 
 [![CI](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml?query=branch%3Amain)
 [![PyPI](https://img.shields.io/pypi/v/recon-diff.svg)](https://pypi.org/project/recon-diff/)
-[![Release](https://img.shields.io/github/v/release/emmy470/recon-diff)](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0)
+[![Release](https://img.shields.io/github/v/release/emmy470/recon-diff)](https://github.com/emmy470/recon-diff/releases/tag/v0.3.0)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
-> **Status: v0.2.0 is published on PyPI and GitHub Releases.** The core library and CLI are available: config validation and CSV / TSV / XLSX readers, read-only Parquet and DuckDB table / view readers (`recon-diff[duckdb]`), key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, a streaming exact-key engine for large files (`engine: auto | memory | stream` or `--stream/--no-stream`; fuzzy keys and XLSX stay on the in-memory path), the attribution engine with all 7 rules, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` subcommands with exit codes `0` / `1` / `2`, 2 standalone reconciliation examples, 20 reproducible synthetic benchmarks, and a composite GitHub Action (reconcile + job summary + four-file artifact + PR comment; see the [Roadmap](#roadmap)).
-> Install with `pipx install recon-diff` ([PyPI project page](https://pypi.org/project/recon-diff/)); for Parquet / DuckDB / streaming install `pip install "recon-diff[duckdb]"` (with pipx use `pipx inject recon-diff duckdb`); release records: [GitHub Release v0.2.0](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0).
-> **v0.3.0 in development**: a desktop visual interface and standalone executables for Windows / Linux / macOS (see [docs/desktop.md](docs/desktop.md)); the original v0.3 ideas (multi-party reconciliation, baseline comparison, weekly reports) move to v0.4.
+> **Status: v0.3.0 is published on PyPI and GitHub Releases.** The core library, CLI, and desktop GUI are available: config validation and CSV / TSV / XLSX readers, read-only Parquet and DuckDB table / view readers (`recon-diff[duckdb]`), key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, a streaming exact-key engine for large files (`engine: auto | memory | stream` or `--stream/--no-stream`; fuzzy keys and XLSX stay on the in-memory path), the attribution engine with all 7 rules, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` / `gui` subcommands with exit codes `0` / `1` / `2`, a Tkinter desktop workspace and standalone executables for Windows / Linux / macOS (no Python required, no console window on Windows), 2 standalone reconciliation examples, 20 reproducible synthetic benchmarks, and a composite GitHub Action (reconcile + job summary + four-file artifact + PR comment; see the [Roadmap](#roadmap)).
+> Install with `pipx install recon-diff` ([PyPI project page](https://pypi.org/project/recon-diff/)); for Parquet / DuckDB / streaming install `pip install "recon-diff[duckdb]"` (with pipx use `pipx inject recon-diff duckdb`); desktop builds: [docs/desktop.md](docs/desktop.md); release records: [GitHub Release v0.3.0](https://github.com/emmy470/recon-diff/releases/tag/v0.3.0).
 
 > Two reports differ by 160k, and most of the time the system is not broken — the definitions are.
 > `recon-diff` reads two CSV / Excel exports, aligns rows by key, and checks candidate explanations such as time windows, filter conditions, duplicate keys, currency, and rounding. In 30 seconds you get a report of where the 160k went and why.
@@ -239,7 +238,7 @@ permissions:
 steps:
   - uses: actions/checkout@v4
   - id: recon
-    uses: emmy470/recon-diff@v0.2.0
+    uses: emmy470/recon-diff@v0.3.0
     with:
       left: exports/bi_orders.csv
       right: exports/ads_orders.csv
@@ -313,11 +312,11 @@ Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation rati
 - [x] Streaming exact-key engine for large files: chunked CSV / TSV / Parquet / DuckDB reads, sorting and merging through a temporary DuckDB database, plus `engine` config and `--stream/--no-stream` (fuzzy keys and XLSX stay in memory, D16)
 - [x] Version `0.2.0`, tag `v0.2.0`, PyPI, and GitHub Release
 
-**v0.3.0 (in development)**
+**v0.3.0 (released)**
 
 - [x] Desktop visual interface: a Tkinter single-window workspace (six dashboard cards with a composition bar, attribution conclusions, searchable / filterable diff list, detail panel with evidence JSON, background reconciliation, four-file export and open HTML report; D17–D18)
 - [x] Standalone executables for three platforms: Windows GUI / console twin executables (GUI subsystem, no console window), Linux x64, macOS arm64 / x86_64 `.app`, with brand icons, SHA-256 manifests, and a release-attachment workflow (D19)
-- [ ] Version `0.3.0`, tag `v0.3.0`, PyPI, and GitHub Release (D20)
+- [x] Version `0.3.0`, tag `v0.3.0`, PyPI, and GitHub Release, with all three desktop builds and `SHA256SUMS.txt` attached (D20)
 
 **v0.4**: multi-party reconciliation (A/B/C cross-check), baseline comparison (yesterday's diff vs today's diff), and automated weekly reports (deferred from the original v0.3 plan).
 
@@ -334,7 +333,7 @@ Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation rati
 - Example 2 (orders / column mapping + grain): [examples/orders-recon/README.md](examples/orders-recon/README.md) (Simplified Chinese)
 - Synthetic benchmarks: [examples/benchmarks/README.md](examples/benchmarks/README.md) (Simplified Chinese)
 - PyPI: [pypi.org/project/recon-diff](https://pypi.org/project/recon-diff/)
-- GitHub Release: [v0.2.0](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0) (earlier: [v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0))
+- GitHub Release: [v0.3.0](https://github.com/emmy470/recon-diff/releases/tag/v0.3.0) (earlier: [v0.2.0](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0), [v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0))
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
 - GitHub Action guide: [docs/github-action.md](docs/github-action.md) (Simplified Chinese)
 - English long-form article (why two reports disagree): [docs/articles/why-reports-disagree.md](docs/articles/why-reports-disagree.md)
