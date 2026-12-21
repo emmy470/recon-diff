@@ -19,6 +19,7 @@
 
 > **Status: v0.3.0 is published on PyPI and GitHub Releases.** The core library, CLI, and desktop GUI are available: config validation and CSV / TSV / XLSX readers, read-only Parquet and DuckDB table / view readers (`recon-diff[duckdb]`), key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, a streaming exact-key engine for large files (`engine: auto | memory | stream` or `--stream/--no-stream`; fuzzy keys and XLSX stay on the in-memory path), the attribution engine with all 7 rules, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` / `gui` subcommands with exit codes `0` / `1` / `2`, a Tkinter desktop workspace and standalone executables for Windows / Linux / macOS (no Python required, no console window on Windows), 2 standalone reconciliation examples, 20 reproducible synthetic benchmarks, and a composite GitHub Action (reconcile + job summary + four-file artifact + PR comment; see the [Roadmap](#roadmap)).
 > Install with `pipx install recon-diff` ([PyPI project page](https://pypi.org/project/recon-diff/)); for Parquet / DuckDB / streaming install `pip install "recon-diff[duckdb]"` (with pipx use `pipx inject recon-diff duckdb`); desktop builds: [docs/desktop.md](docs/desktop.md); release records: [GitHub Release v0.3.0](https://github.com/emmy470/recon-diff/releases/tag/v0.3.0).
+> **v0.4 in development (not yet released)**: adds `recon-diff multi` for cross-checking A/B/C reports with a pairwise difference matrix and per-key consistency issues; see [docs/workflows.en.md](docs/workflows.en.md).
 
 > Two reports differ by 160k, and most of the time the system is not broken — the definitions are.
 > `recon-diff` reads two CSV / Excel exports, aligns rows by key, and checks candidate explanations such as time windows, filter conditions, duplicate keys, currency, and rounding. In 30 seconds you get a report of where the 160k went and why.
@@ -106,11 +107,14 @@ All three subcommands are wired to the library: `compare` reconciles and attribu
 | `recon-diff compare` | Read both reports, align by key, diff and attribute | `--left` `--right` `--config` `--key` `--value` `--left-table` `--right-table` `--stream/--no-stream` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--key-mode exact\|fuzzy` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` `--no-explain` |
 | `recon-diff explain` | Re-run attribution on an existing `diff-result.json` with a different config | `--diff-result FILE` `--config FILE` `--format text\|md\|json` `--out DIR` |
 | `recon-diff init` | Generate a `recon-diff.yaml` config template | `--output FILE` (default `recon-diff.yaml`) `--force` |
+| `recon-diff multi` | Cross-check A/B/C (or more) reports by key: pairwise difference matrix and per-key consistency issues | `--input NAME=PATH` (repeatable) `--key` `--value` `--table NAME=TABLE` `--sheet NAME=SHEET` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` |
 | `recon-diff gui` | Open the desktop window (Tkinter single-window workspace) | `--left` `--right` `--config` `--check-runtime` `--self-test` |
 
 `--format` only affects standard output (`text` terminal summary, `md` Markdown, `json` the complete `diff-result.json`-shaped payload), while `--out DIR` always writes the four files. `--null-equal` / `--no-null-equal` keep the config or default when omitted and override it when passed explicitly.
 
 Since v0.2, `compare` also supports `--stream` / `--no-stream` (overriding `engine`) and `--left-table` / `--right-table` (selecting a table or view in `.duckdb` / `.ddb`). With `engine: auto`, exact keys, streamable formats on both sides, a combined file size of at least 32 MiB, and an importable `duckdb` select streaming automatically; otherwise the in-memory engine is used. Streaming supports exact keys only, so use the in-memory engine for fuzzy keys and XLSX.
+
+v0.4 adds `multi` (not yet released): pass two or more reports with `--input NAME=PATH` to get a pairwise difference matrix and an "agree / missing / conflict" issue list by key; `--out DIR` writes `multi-report.md` / `multi-report.html` / `multi-result.json`. See [docs/workflows.en.md](docs/workflows.en.md) for usage, definitions, and exit codes.
 
 ## Attribution rules
 
@@ -318,7 +322,11 @@ Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation rati
 - [x] Standalone executables for three platforms: Windows GUI / console twin executables (GUI subsystem, no console window), Linux x64, macOS arm64 / x86_64 `.app`, with brand icons, SHA-256 manifests, and a release-attachment workflow (D19)
 - [x] Version `0.3.0`, tag `v0.3.0`, PyPI, and GitHub Release, with all three desktop builds and `SHA256SUMS.txt` attached (D20)
 
-**v0.4**: multi-party reconciliation (A/B/C cross-check), baseline comparison (yesterday's diff vs today's diff), and automated weekly reports (deferred from the original v0.3 plan).
+**v0.4 (in development, not yet released)**
+
+- [x] D21 Multi-party reconciliation: `recon-diff multi` cross-checks A/B/C and more, with a pairwise difference matrix and per-key consistency issues (`multi-report.md` / `multi-report.html` / `multi-result.json`)
+- [ ] Baseline comparison (yesterday's diff vs today's diff)
+- [ ] Automated weekly reports
 
 ## License, contribution, and docs
 
@@ -329,6 +337,7 @@ Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation rati
 - Post-release operations handbook (maintainers): [docs/operations.md](docs/operations.md) (Simplified Chinese)
 - Configuration reference: [docs/config.md](docs/config.md) (Simplified Chinese)
 - Desktop guide (Windows / Linux / macOS standalone builds): [docs/desktop.md](docs/desktop.md) (Simplified Chinese)
+- v0.4 workflow guide (multi-party / baseline / weekly): [docs/workflows.en.md](docs/workflows.en.md) (English; [Chinese](docs/workflows.md))
 - Example 1 (GMV / filter + currency): [examples/gmv-recon/README.md](examples/gmv-recon/README.md) (Simplified Chinese)
 - Example 2 (orders / column mapping + grain): [examples/orders-recon/README.md](examples/orders-recon/README.md) (Simplified Chinese)
 - Synthetic benchmarks: [examples/benchmarks/README.md](examples/benchmarks/README.md) (Simplified Chinese)

@@ -5,6 +5,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- D21 多方对账：新增 `src/recon_diff/multi.py`（`parse_multi_inputs` / `run_multi`，2 方及以上
+  `--input NAME=PATH` 交叉核对，支持 `--table` / `--sheet`、自动或显式值列、容差 / 空值 /
+  主键归一化；输出两两差异矩阵与按主键的「完全一致 / 部分缺失 / 值冲突」问题清单，重复键按
+  多重集配对）、`src/recon_diff/report/multi.py`（终端 / Markdown / 单文件 HTML 三种渲染）与
+  `src/recon_diff/report/blocks.py`（辅助报告共用的 Markdown / HTML 片段）；CLI 新增
+  `recon-diff multi` 子命令；`io/writers.py` 新增 `write_multi_reports`（写出
+  `multi-report.md` / `multi-report.html` / `multi-result.json`）；新增
+  `docs/workflows.md` / `docs/workflows.en.md` 与 `tests/test_multi.py`。
+
 ## [0.3.0] - 2026-12-21
 
 ### Added

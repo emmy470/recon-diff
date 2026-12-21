@@ -62,6 +62,8 @@ def _markdown_files() -> list[Path]:
         ROOT / ".github" / "SECURITY.md",
         DOCS / "config.md",
         DOCS / "desktop.md",
+        DOCS / "workflows.md",
+        DOCS / "workflows.en.md",
         DOCS / "github-action.md",
         DOCS / "faq.md",
         DOCS / "faq.en.md",

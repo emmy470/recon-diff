@@ -1,0 +1,39 @@
+# 多方对账、基线对比与周报（v0.4）
+
+本页说明 `recon-diff` v0.4 新增的三个周期化对账子命令：`multi`（A/B/C 多方交叉核对）、`baseline`（两份差异结果的基线对比）与 `weekly`（多快照周报）。三个命令都只读写本机文件，不联网、不执行任意 SQL；标准输出支持 `--format text | md | json`，`--out DIR` 写出对应报告。
+
+## 1. 多方对账：`recon-diff multi`
+
+当同一指标来自三张或更多报表（例如 BI 导出、数仓 ADS、财务台账）时，`multi` 按统一主键把各方对齐，给出**两两差异矩阵**与**逐主键一致性**结论：
+
+- **完全一致**：该主键在每一方都存在，且各方的行数与值列在容差内一致（同一主键多行时按可配对的多重集比较，行顺序不影响结论）。
+- **部分缺失**：至少一方缺少该主键；缺失方列表与各方行数写入问题清单。
+- **值冲突**：各方都有该主键，但值列不同或行数不同；清单会给出相对第一方的差异明细（例如 `C：amount: 200 → 250（差额 +50.00）`）。
+
+### 1.1 用法
+
+```powershell
+recon-diff multi `
+  --input "A=examples/gmv-recon/left.csv" `
+  --input "B=examples/gmv-recon/right.csv" `
+  --input "C=exports/c.csv" `
+  --key order_id `
+  --value amount `
+  --out out/multi
+```
+
+`--input` 可重复，至少 2 个，格式为 `NAME=PATH`（省略 `NAME=` 时取文件名主干）；参与方名称必须唯一。每个输入支持 CSV / TSV / XLSX / Parquet / DuckDB 表或视图：
+
+- DuckDB 输入用 `--table NAME=TABLE` 指定表或视图名（`schema.table` 也可）；
+- XLSX 输入用 `--sheet NAME=SHEET` 指定工作表名或索引；
+- 其余读取规则（编码探测、分隔符、只读边界）与 `compare` 一致。
+
+`--value` 省略时，自动取**所有参与方同名的公共列**（排除主键列），并把所有参与方都能解析为数值的列排在前面；第一列值列作为「主金额列」，用于各方主金额汇总与差额展示。主键匹配固定为 exact（归一化用 `--trim` / `--ignore-case` / `--normalize-width`），容差与空值策略用 `--abs-tolerance` / `--rel-tolerance` / `--null-equal` / `--no-null-equal`。
+
+### 1.2 输出与退出码
+
+- 标准输出：`--format text` 打印摘要、概览、两两矩阵与问题清单（默认最多显示前 10 项问题）；`md` 输出 Markdown；`json` 输出 `multi-result.json` 同构负载。
+- `--out DIR` 写出 `multi-report.md`、`multi-report.html`（单文件内联样式、零外链）与 `multi-result.json`（`schema_version: 1`、`tool`、`tool_version`、`multi_result`）。
+- 退出码：`0` = 所有参与方在所有主键上一致；`1` = 存在部分缺失或值冲突；`2` = 参数或输入错误。
+
+口径提示：两两矩阵中的 `新增` 指右方多出、`缺失` 指左方多出（左 / 右按参与方输入顺序），`总差额（右−左）` 与 `compare` 的符号约定一致。`multi` 只做交叉核对与金额汇总，不运行 7 条归因规则；需要归因时请对关键两方使用 `recon-diff compare`。
