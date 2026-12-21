@@ -17,7 +17,7 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
-> **开发状态：v0.1.0 已发布（PyPI 与 GitHub Release）。** 核心库与命令行可用：配置校验与 CSV / TSV / XLSX 读取、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、归因引擎与全部 7 条规则、四格式报告层（终端摘要、Markdown、单文件 HTML、Excel 差异工作簿与 `diff-result.json`）、`compare` / `explain` / `init` 子命令与退出码 `0` / `1` / `2`、2 组独立对账示例、20 组可复算的合成基准，以及复合型 GitHub Action（对账 + Job Summary + 四件套 artifact + PR 评论，逐项见[路线图](#路线图)）。
+> **开发状态：v0.1.0 已发布（PyPI 与 GitHub Release）；v0.2 功能（D15–D16）已在 `main` 完成开发，待确认版本号与发布。** 核心库与命令行可用：配置校验与 CSV / TSV / XLSX 读取、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、归因引擎与全部 7 条规则、四格式报告层（终端摘要、Markdown、单文件 HTML、Excel 差异工作簿与 `diff-result.json`）、`compare` / `explain` / `init` 子命令与退出码 `0` / `1` / `2`、2 组独立对账示例、20 组可复算的合成基准，以及复合型 GitHub Action（对账 + Job Summary + 四件套 artifact + PR 评论，逐项见[路线图](#路线图)）。v0.2 在 v0.1 基础上新增只读 DuckDB 适配（Parquet 与 `.duckdb` / `.ddb` 表或视图，需 `recon-diff[duckdb]`）与大文件精确流式引擎（`engine: auto | memory | stream` 或 `--stream/--no-stream`；fuzzy 与 XLSX 仍走内存路径）。
 > 安装：`pipx install recon-diff`（[PyPI 项目页](https://pypi.org/project/recon-diff/)）；发布记录见 [GitHub Release v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0)。
 
 > 两张报表差 16 万，多数时候不是系统坏了，而是口径不同。
@@ -39,7 +39,7 @@ recon-diff --version
 uv tool install recon-diff
 ```
 
-也可以直接装进当前环境：`pip install recon-diff`；需要 fuzzy 主键匹配时安装 `pip install "recon-diff[fuzzy]"`。
+也可以直接装进当前环境：`pip install recon-diff`；需要 fuzzy 主键匹配时安装 `pip install "recon-diff[fuzzy]"`；v0.2 的 Parquet / DuckDB 读取与流式引擎需要额外安装 `pip install "recon-diff[duckdb]"`（从 `main` 源码安装即可使用；v0.2.0 发布前 PyPI 正式版仍为 0.1.0）。
 
 源码方式（Windows PowerShell）：
 
@@ -95,11 +95,13 @@ recon-diff explain --diff-result out/gmv-recon/diff-result.json --format md
 
 | 命令 | 作用 | 关键参数 |
 |---|---|---|
-| `recon-diff compare` | 读取左右两份报表，按主键对齐、比较差异并归因 | `--left` `--right` `--config` `--key` `--value` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--key-mode exact\|fuzzy` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` `--no-explain` |
+| `recon-diff compare` | 读取左右两份报表，按主键对齐、比较差异并归因 | `--left` `--right` `--config` `--key` `--value` `--left-table` `--right-table` `--stream/--no-stream` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--key-mode exact\|fuzzy` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` `--no-explain` |
 | `recon-diff explain` | 对已有 `diff-result.json` 重新归因（可换配置） | `--diff-result FILE` `--config FILE` `--format text\|md\|json` `--out DIR` |
 | `recon-diff init` | 生成 `recon-diff.yaml` 配置模板 | `--output FILE`（默认 `recon-diff.yaml`）`--force` |
 
 `--format` 只影响标准输出（`text` 为终端摘要、`md` 为 Markdown、`json` 为完整 `diff-result.json` 同构负载），`--out DIR` 始终写出四件套文件。`--null-equal` / `--no-null-equal` 未传时沿用配置或默认值，显式传入则覆盖配置。
+
+v0.2 起 `compare` 还支持 `--stream` / `--no-stream`（覆盖配置 `engine`）与 `--left-table` / `--right-table`（指定 `.duckdb` / `.ddb` 中的表或视图）。`engine: auto` 在 exact 主键、两侧均为可流式格式、两文件合计大小 ≥ 32 MiB 且已安装 `duckdb` 时自动启用流式，否则使用内存引擎；流式仅支持 exact 主键，fuzzy 与 XLSX 请使用内存引擎。
 
 ## 归因规则
 
@@ -128,6 +130,7 @@ recon-diff explain --diff-result out/gmv-recon/diff-result.json --format md
 
 ```yaml
 version: 1
+engine: auto
 
 left:
   name: "BI 导出"
@@ -260,9 +263,9 @@ steps:
 
 **数据会上传到云端吗？** 不会。核心流程零网络请求，所有读写都在本机完成。
 
-**支持多大文件？** v0.1 目标：100 万行 × 2 文件（5 列）exact 模式 ≤ 3 分钟；开发机 100 万行 exact 性能测试约 14 秒（仅作参考）。v0.2 再引入 DuckDB / 流式处理。
+**支持多大文件？** v0.1 目标：100 万行 × 2 文件（5 列）exact 模式 ≤ 3 分钟；开发机 100 万行 exact 性能测试约 14 秒（仅作参考）。v0.2（已在 `main` 完成、待发布）新增流式精确引擎：分块读取 CSV / TSV / Parquet / DuckDB 表并按归一化主键排序归并，不要求两表同时完整留在内存；可显式使用 `--stream` 或 `engine: stream`，`auto` 在 exact 主键、两侧为可流式格式、两文件合计 ≥ 32 MiB 且已安装 `duckdb` 时自动启用。20 万行合成 CSV 慢测通过（仅作回归验证，不是普遍性能承诺）；fuzzy 与 XLSX 仍走内存引擎。
 
-**支持哪些格式？** CSV、TSV、Excel（`.xlsx`，单 / 多 sheet）；CSV / TSV 自动探测 UTF-8、UTF-8 BOM、UTF-16 与 GB18030 编码。
+**支持哪些格式？** CSV、TSV、Excel（`.xlsx`，单 / 多 sheet）；v0.2 起（待发布）新增 `.parquet` 与 `.duckdb` / `.ddb` 中的表或视图（需 `pip install "recon-diff[duckdb]"`，数据库表名通过 `left.table` / `right.table` 或 `--left-table` / `--right-table` 指定）。CSV / TSV 自动探测 UTF-8、UTF-8 BOM、UTF-16 与 GB18030 编码。
 
 **归因结果准吗？** 归因是「候选归因 + 证据 + 建议」，不是全自动结论；报告会明确列出未解释部分，可在配置里声明口径提升准确率。
 
@@ -294,7 +297,11 @@ steps:
 
 **v0.1.x 发布后运营**：中英文 FAQ、英文长文、Issue 模板与反馈流程（D13–D14，文档与模板更新，不改变 0.1.0 包内容）。
 
-**v0.2**：只读数据库适配（DuckDB 读 Parquet 起步）、大文件流式处理。
+**v0.2（功能开发完成，待确认发布）**
+
+- [x] DuckDB 只读适配：Parquet 与 `.duckdb` / `.ddb` 表 / 视图（`recon-diff[duckdb]`；只读、禁用外部访问、不接受任意 SQL，D15）
+- [x] 大文件精确流式引擎：分块读取 CSV / TSV / Parquet / DuckDB，临时 DuckDB 排序归并；`engine` 配置与 `--stream/--no-stream`（fuzzy 与 XLSX 保持内存路径，D16）
+- [ ] 版本号、tag、PyPI 与 GitHub Release（待确认）
 
 **v0.3**：多方对账（A/B/C 交叉）、基线对比（昨天差异 vs 今天差异）、周报自动生成。
 
@@ -320,4 +327,4 @@ steps:
 ### 作者与致谢
 
 - **作者**：GitHub：https://github.com/emmy470 ｜ Gitee：https://gitee.com/KingSleyF
-- 感谢 `pydantic`、`pandas`、`openpyxl`、`typer`、`rich`、`rapidfuzz` 等开源依赖的作者，以及所有提交 Issue 与建议的使用者。
+- 感谢 `pydantic`、`pandas`、`openpyxl`、`typer`、`rich`、`rapidfuzz`、`duckdb` 等开源依赖的作者，以及所有提交 Issue 与建议的使用者。

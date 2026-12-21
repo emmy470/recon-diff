@@ -309,3 +309,47 @@ def test_changelog_unreleased_documents_d13_d14() -> None:
     assert "docs/faq.en.md" in unreleased
     assert "docs/articles/why-reports-disagree.md" in unreleased
     assert "tests/test_docs.py" in unreleased
+
+
+def test_changelog_unreleased_documents_d15_d16() -> None:
+    changelog = _read("CHANGELOG.md")
+    unreleased = changelog.split("## [Unreleased]", 1)[1].split("## [0.1.0]", 1)[0]
+    assert "D15" in unreleased
+    assert "D16" in unreleased
+    assert "tests/test_duckdb_io.py" in unreleased
+    assert "tests/test_streaming.py" in unreleased
+    assert "--stream" in unreleased
+    assert "recon-diff[duckdb]" in unreleased
+    assert "[fuzzy,duckdb]" in unreleased
+
+
+def test_v02_docs_describe_engine_and_duckdb_boundaries() -> None:
+    for path in (
+        "README.md",
+        "README.en.md",
+        "docs/config.md",
+        "docs/faq.md",
+        "docs/faq.en.md",
+    ):
+        text = _read(path)
+        assert "recon-diff[duckdb]" in text
+        assert "Parquet" in text
+        assert "engine" in text
+
+    config = _read("docs/config.md")
+    for term in (
+        "--stream",
+        "--no-stream",
+        "--left-table",
+        "--right-table",
+        "32 MiB",
+        "仅支持 exact 主键",
+    ):
+        assert term in config
+
+    zh = _read("README.md")
+    en = _read("README.en.md")
+    assert "v0.1.0 已发布" in zh
+    assert "v0.2 功能（D15–D16）已在 `main` 完成开发，待确认版本号与发布" in zh
+    assert "v0.1.0 is published" in en
+    assert "v0.2 features (D15–D16) are implemented on `main` and await release confirmation" in en

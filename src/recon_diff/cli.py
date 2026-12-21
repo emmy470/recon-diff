@@ -144,6 +144,16 @@ def compare(
             help="右侧 .duckdb / .ddb 文件中的表或视图名（可写 schema.table）。",
         ),
     ] = None,
+    stream: Annotated[
+        bool | None,
+        typer.Option(
+            "--stream/--no-stream",
+            help=(
+                "强制使用 / 禁用流式引擎（仅 exact 主键；支持 CSV / TSV / Parquet / DuckDB；"
+                "流式需要 recon-diff[duckdb]）。不传则沿用配置或自动判断。"
+            ),
+        ),
+    ] = None,
     config: Annotated[
         Path | None,
         typer.Option("--config", help="对账配置 YAML（可用 recon-diff init 生成模板）。"),
@@ -204,12 +214,14 @@ def compare(
             )
             if enabled
         ]
+        engine = "stream" if stream is True else "memory" if stream is False else None
         options = resolve_compare_options(
             config_model,
             left=left,
             right=right,
             left_table=left_table,
             right_table=right_table,
+            engine=engine,
             key=key_columns,
             value=value_columns,
             abs_tolerance=abs_tolerance,

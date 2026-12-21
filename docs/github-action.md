@@ -1,7 +1,8 @@
 # GitHub Action
 
 `recon-diff` 提供 Python 实现的复合 Action（`action.yml`）：从 Action 检出目录安装本包与
-`rapidfuzz`（fuzzy 主键匹配所需），运行 `recon-diff compare`，写出四件套报告，把 Markdown
+`rapidfuzz`、`duckdb`（分别用于 fuzzy 主键匹配与 Parquet / DuckDB / 流式能力；该安装组合自
+v0.2 起生效，`v0.1.0` 标签仍只安装 `[fuzzy]`），运行 `recon-diff compare`，写出四件套报告，把 Markdown
 报告追加到 Job Summary，按需更新 Pull Request 评论，并上传 `out_dir` 作为 workflow artifact。
 整个 Action 不依赖 Bash，也不依赖 `gh` CLI，可在 Linux、Windows、macOS 的 GitHub 托管 runner 上运行。
 
@@ -46,8 +47,8 @@ jobs:
 
 | 输入 | 默认值 | 说明 |
 | --- | --- | --- |
-| `left` | 必填 | 左侧报表文件（CSV / TSV / XLSX） |
-| `right` | 必填 | 右侧报表文件（CSV / TSV / XLSX） |
+| `left` | 必填 | 左侧报表文件（CSV / TSV / XLSX / Parquet；`.duckdb` / `.ddb` 需在配置中设置 `left.table`） |
+| `right` | 必填 | 右侧报表文件（CSV / TSV / XLSX / Parquet；`.duckdb` / `.ddb` 需在配置中设置 `right.table`） |
 | `config` | 空 | 对账配置 YAML 路径（相对仓库根目录） |
 | `key` | 空 | 主键列，多个用逗号分隔；覆盖配置 `key.columns` |
 | `value` | 空 | 值列，多个用逗号分隔，同时作用于左右两侧；覆盖配置 `value_columns` |
@@ -57,6 +58,12 @@ jobs:
 | `upload_artifacts` | `true` | 是否把 `out_dir` 上传为 workflow artifact |
 | `artifact_name` | `recon-diff-reports` | artifact 名称；矩阵构建请为不同 job 设置不同名称 |
 | `python_version` | `3.11` | 运行 recon-diff 的 Python 版本 |
+
+> v0.2 说明（待发布）：当前 `main` 的 Action 会安装 `[fuzzy,duckdb]`，因此可通过配置使用
+> Parquet、`.duckdb` / `.ddb` 表 / 视图（`left.table` / `right.table`）与 `engine: stream`；
+> `uses: emmy470/recon-diff@v0.1.0` 仍指向旧版 Action（只安装 `[fuzzy]`），待 v0.2.0 正式发布后
+> 再改用对应版本标签。Action 目前不单独暴露 `left_table` / `right_table` 或 `--stream` 输入，
+> 请在 `config` 中声明。
 
 ## 输出
 

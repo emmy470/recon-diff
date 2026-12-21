@@ -1,6 +1,7 @@
 # recon-diff 对账配置模板（recon-diff init 生成）
 # 把「口径声明」写在这里；compare 时命令行显式参数优先于本文件。
 version: 1
+engine: auto               # auto | memory | stream（stream 需要 recon-diff[duckdb]，仅 exact 主键）
 
 left:
   name: "左表（BI 导出）"

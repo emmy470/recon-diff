@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -24,6 +24,7 @@ from recon_diff.compare.tolerance import ToleranceSpec, compare_values, decimal_
 from recon_diff.config import CompareOptions, build_explain_context
 from recon_diff.errors import ConfigError
 from recon_diff.io.readers import LoadedTable, read_table
+from recon_diff.io.sources import duckdb_available
 from recon_diff.models import (
     ColumnChange,
     DiffResult,
@@ -37,6 +38,14 @@ from recon_diff.models import (
 MAX_PROFILE_CATEGORIES = 50
 _NUMERIC_SAMPLE_SIZE = 200
 ZERO = Decimal(0)
+AUTO_STREAM_THRESHOLD_BYTES = 32 * 1024 * 1024
+_STREAMABLE_SUFFIXES: tuple[str, ...] = (
+    ".csv",
+    ".tsv",
+    ".parquet",
+    ".duckdb",
+    ".ddb",
+)
 
 
 @dataclass
@@ -64,10 +73,10 @@ def _check_columns(
         )
 
 
-def _column_looks_numeric(series: pd.Series) -> bool:
+def _values_look_numeric(values: Iterable[Any]) -> bool:
     """抽样判断列是否整体为数值（至少出现一个非空数值，且样本内全部可解析）。"""
     seen = 0
-    for raw in series.array:
+    for raw in values:
         if is_null(raw):
             continue
         if parse_decimal(raw) is None:
@@ -78,12 +87,19 @@ def _column_looks_numeric(series: pd.Series) -> bool:
     return seen > 0
 
 
-def resolve_value_pairs(
-    left: LoadedTable,
-    right: LoadedTable,
+def _column_looks_numeric(series: pd.Series) -> bool:
+    return _values_look_numeric(series.array)
+
+
+def resolve_value_pairs_from_columns(
+    left_columns: Sequence[str],
+    right_columns: Sequence[str],
     options: CompareOptions,
+    *,
+    left_numeric: Mapping[str, bool],
+    right_numeric: Mapping[str, bool],
 ) -> list[ValuePair]:
-    """确定左右值列的配对：显式声明优先；未声明时自动取同名公共列（排除主键列）。"""
+    """按列清单与数值探测结果确定值列配对（供内存与流式引擎共用）。"""
     left_values = options.left_value_columns
     right_values = options.right_value_columns
     if (left_values is None) != (right_values is None):
@@ -96,32 +112,54 @@ def resolve_value_pairs(
                 "左表与右表的值列数量必须一致"
                 f"（左 {len(left_values)} 列，右 {len(right_values)} 列）"
             )
-        _check_columns("左表", left.columns, left_values, "值列")
-        _check_columns("右表", right.columns, right_values, "值列")
+        _check_columns("左表", left_columns, left_values, "值列")
+        _check_columns("右表", right_columns, right_values, "值列")
         return [
             ValuePair(left_column, right_column)
             for left_column, right_column in zip(left_values, right_values, strict=True)
         ]
 
     key_set = set(options.key_columns)
-    right_columns = set(right.columns)
-    common = [
-        column for column in left.columns if column in right_columns and column not in key_set
-    ]
+    right_set = set(right_columns)
+    common = [column for column in left_columns if column in right_set and column not in key_set]
     if not common:
         raise ConfigError(
             "未找到可比较的值列：左右表没有同名公共列（排除主键列）；"
             "请通过 --value 或配置 left/right.value_columns 指定"
         )
     numeric_columns = {
-        column: _column_looks_numeric(left.frame[column])
-        and _column_looks_numeric(right.frame[column])
+        column: bool(left_numeric.get(column, False) and right_numeric.get(column, False))
         for column in common
     }
     ordered = [column for column in common if numeric_columns[column]] + [
         column for column in common if not numeric_columns[column]
     ]
     return [ValuePair(column, column) for column in ordered]
+
+
+def resolve_value_pairs(
+    left: LoadedTable,
+    right: LoadedTable,
+    options: CompareOptions,
+) -> list[ValuePair]:
+    """确定左右值列的配对：显式声明优先；未声明时自动取同名公共列（排除主键列）。"""
+    if options.left_value_columns is not None and options.right_value_columns is not None:
+        return resolve_value_pairs_from_columns(
+            left.columns,
+            right.columns,
+            options,
+            left_numeric={},
+            right_numeric={},
+        )
+    left_numeric = {column: _column_looks_numeric(left.frame[column]) for column in left.columns}
+    right_numeric = {column: _column_looks_numeric(right.frame[column]) for column in right.columns}
+    return resolve_value_pairs_from_columns(
+        left.columns,
+        right.columns,
+        options,
+        left_numeric=left_numeric,
+        right_numeric=right_numeric,
+    )
 
 
 def _build_profile(
@@ -274,6 +312,87 @@ def _build_changed(
         time_right=time_right,
     )
     return change, primary_delta
+
+
+def build_changed_from_rows(
+    left_row: dict[str, Any],
+    right_row: dict[str, Any],
+    left_index: int,
+    right_index: int,
+    value_pairs: Sequence[ValuePair],
+    tolerance: ToleranceSpec,
+    options: CompareOptions,
+) -> tuple[RowChange | None, Decimal]:
+    """按行字典构造变更项（供内存与流式引擎共用）。"""
+    changes: list[ColumnChange] = []
+    primary_delta = ZERO
+    for position, pair in enumerate(value_pairs):
+        left_value = left_row[pair.left]
+        right_value = right_row[pair.right]
+        comparison = compare_values(left_value, right_value, tolerance)
+        if comparison.equal:
+            continue
+        column_label = pair.left if pair.left == pair.right else f"{pair.left}→{pair.right}"
+        delta_float = decimal_to_float(comparison.delta) if comparison.delta is not None else None
+        changes.append(
+            ColumnChange(
+                column=column_label,
+                left_column=pair.left,
+                right_column=pair.right,
+                left=left_value,
+                right=right_value,
+                delta=delta_float,
+                numeric=comparison.numeric,
+            )
+        )
+        if position == 0 and comparison.delta is not None:
+            primary_delta = comparison.delta
+    if not changes:
+        return None, ZERO
+
+    time_left = (
+        _row_time(
+            left_row.get(options.left_time_column), options.left_time_column, options.left_timezone
+        )
+        if options.left_time_column is not None
+        else None
+    )
+    time_right = (
+        _row_time(
+            right_row.get(options.right_time_column),
+            options.right_time_column,
+            options.right_timezone,
+        )
+        if options.right_time_column is not None
+        else None
+    )
+    change = RowChange(
+        item_id="",
+        key=display_key(left_row, options.key_columns),
+        left_index=left_index,
+        right_index=right_index,
+        left=left_row,
+        right=right_row,
+        changes=changes,
+        amount_delta=decimal_to_float(primary_delta),
+        time_left=time_left,
+        time_right=time_right,
+    )
+    return change, primary_delta
+
+
+def rows_equal_from_rows(
+    left_row: dict[str, Any],
+    right_row: dict[str, Any],
+    value_pairs: Sequence[ValuePair],
+    tolerance: ToleranceSpec,
+) -> bool:
+    """按行字典判断所有值列是否在容差内相等。"""
+    for pair in value_pairs:
+        comparison = compare_values(left_row[pair.left], right_row[pair.right], tolerance)
+        if not comparison.equal:
+            return False
+    return True
 
 
 def diff_tables(left: LoadedTable, right: LoadedTable, options: CompareOptions) -> CompareRun:
@@ -512,6 +631,16 @@ def diff_tables(left: LoadedTable, right: LoadedTable, options: CompareOptions) 
 
 def run_compare(options: CompareOptions) -> CompareRun:
     """按合并后的选项读取左右文件并执行完整差异比较。"""
+    if options.engine == "stream":
+        if options.key_mode != "exact":
+            raise ConfigError("流式引擎仅支持 exact 主键匹配；fuzzy 请使用 memory 引擎")
+        from recon_diff.compare.streaming import stream_compare
+
+        return stream_compare(options)
+    if options.engine == "auto" and options.key_mode == "exact" and _auto_stream_needed(options):
+        from recon_diff.compare.streaming import stream_compare
+
+        return stream_compare(options)
     left_table = read_table(
         options.left_file,
         sheet=options.left_sheet,
@@ -527,6 +656,22 @@ def run_compare(options: CompareOptions) -> CompareRun:
         delimiter=options.right_delimiter,
     )
     return diff_tables(left_table, right_table, options)
+
+
+def _auto_stream_needed(options: CompareOptions) -> bool:
+    left = options.left_file
+    right = options.right_file
+    if left.suffix.lower() not in _STREAMABLE_SUFFIXES:
+        return False
+    if right.suffix.lower() not in _STREAMABLE_SUFFIXES:
+        return False
+    try:
+        total_size = left.stat().st_size + right.stat().st_size
+    except OSError:
+        return False
+    if total_size < AUTO_STREAM_THRESHOLD_BYTES:
+        return False
+    return duckdb_available()
 
 
 __all__ = [

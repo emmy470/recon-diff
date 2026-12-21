@@ -80,7 +80,9 @@ def test_action_metadata_exposes_composite_contract() -> None:
     assert "actions/setup-python@v5" in [step.get("uses") for step in steps]
     install = next(step for step in steps if step.get("name") == "Install recon-diff")
     assert install["shell"] == "python"
-    assert 'os.environ["RECON_DIFF_ACTION_PATH"] + "[fuzzy]"' in install["run"]
+    assert 'os.environ["RECON_DIFF_ACTION_PATH"] + "[fuzzy,duckdb]"' in install["run"]
+    assert "Parquet" in inputs["left"]["description"]
+    assert "Parquet" in inputs["right"]["description"]
     run_step = next(step for step in steps if step.get("id") == "reconcile")
     assert run_step["shell"] == "python"
     assert "runpy.run_path" in run_step["run"]

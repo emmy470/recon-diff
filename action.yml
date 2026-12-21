@@ -8,10 +8,10 @@ branding:
 
 inputs:
   left:
-    description: Left-hand report file (CSV, TSV, or XLSX)
+    description: Left-hand report file (CSV, TSV, XLSX, or Parquet; for .duckdb/.ddb set left.table/right.table in config)
     required: true
   right:
-    description: Right-hand report file (CSV, TSV, or XLSX)
+    description: Right-hand report file (CSV, TSV, XLSX, or Parquet; for .duckdb/.ddb set left.table/right.table in config)
     required: true
   config:
     description: Optional recon-diff YAML config path inside the repository
@@ -88,7 +88,7 @@ runs:
                 "pip",
                 "install",
                 "--disable-pip-version-check",
-                os.environ["RECON_DIFF_ACTION_PATH"] + "[fuzzy]",
+                os.environ["RECON_DIFF_ACTION_PATH"] + "[fuzzy,duckdb]",
             ]
         )
 

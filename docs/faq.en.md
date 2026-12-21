@@ -1,6 +1,6 @@
 # Frequently Asked Questions (FAQ)
 
-This page summarizes common questions about `recon-diff` v0.1.0: privacy boundaries, input formats, attribution semantics, performance, CI integration, and feedback. Field names and defaults are defined in the [configuration reference](config.md) (Simplified Chinese); GitHub Action details are in the [GitHub Action guide](github-action.md) (Simplified Chinese); for the full narrative see [Why two reports disagree](articles/why-reports-disagree.md). 中文版：[常见问题（FAQ）](faq.md).
+This page summarizes common questions about `recon-diff` (the current release is `0.1.0`; v0.2 DuckDB / Parquet and streaming features are implemented on `main` and await release confirmation): privacy boundaries, input formats, attribution semantics, performance, CI integration, and feedback. Field names and defaults are defined in the [configuration reference](config.md) (Simplified Chinese); GitHub Action details are in the [GitHub Action guide](github-action.md) (Simplified Chinese); for the full narrative see [Why two reports disagree](articles/why-reports-disagree.md). 中文版：[常见问题（FAQ）](faq.md).
 
 ## Is my data uploaded to the cloud? What is the privacy boundary?
 
@@ -15,15 +15,16 @@ Do not send unredacted production detail into comments, artifacts, or logs on a 
 
 ## Which input formats, encodings, and Excel sheets are supported?
 
-CSV, TSV, and Excel (`.xlsx`) are supported.
+CSV, TSV, and Excel (`.xlsx`) are supported; since v0.2 (implemented on `main`, awaiting release), `.parquet` files and tables or views in `.duckdb` / `.ddb` databases are supported as well.
 
 - Every cell is read as a string without implicit numeric or date coercion; empty cells stay as `""`. Numeric XLSX cells become their shortest decimal string (for example `12.3` or `100`).
+- Parquet and DuckDB tables / views use the same string conversion (`NULL` → `""`, booleans → `true` / `false`, `DECIMAL` keeps its scale, date/time values use ISO forms) and require the optional dependency `pip install "recon-diff[duckdb]"`. Name the database table / view via `left.table` / `right.table` or `--left-table` / `--right-table` (only table names or `schema.table` are accepted, never arbitrary SQL); database files are opened read-only with external access disabled.
 - CSV / TSV encoding detection order: UTF-8 BOM → `utf-8-sig`; UTF-16 BOM → `utf-16`; strict UTF-8 decodable → `utf-8`; GB18030 (compatible with GBK / GB2312) decodable → `gb18030`; otherwise an error asks for an explicit `encoding`.
 - Delimiter detection: `.tsv` defaults to tab and `.csv` defaults to comma; in the header line, a candidate among `,`, `\t`, `;`, and `|` with a strictly higher count overrides the default.
 - Every row after the header must have the same field count as the header; extra or missing fields raise `InputError` with the row number. Empty headers, `Unnamed: N` placeholder columns, and duplicate column names also fail explicitly.
 - XLSX reads the first worksheet by default; `left.sheet` / `right.sheet` accepts a sheet name or 0-based index, and a missing sheet error lists all available names. Empty worksheets, empty headers, duplicate headers, and corrupt files fail explicitly.
 
-CSV and XLSX are not schema-typed: whether amounts and dates match is decided by the normalization and comparison rules.
+CSV, XLSX, Parquet, and DuckDB sources are not business-typed: whether amounts and dates match is decided by the normalization and comparison rules. The v0.2 streaming engine supports CSV / TSV / Parquet / DuckDB tables or views (exact keys only); XLSX and `fuzzy` keys still use the in-memory engine.
 
 ## How accurate is attribution? Is it an automatic verdict?
 
@@ -79,7 +80,7 @@ Precedence is fixed: **explicit CLI argument > configuration file > built-in def
 
 The v0.1 acceptance target is 1M rows × 2 files (5 columns) in exact mode within `<= 3 minutes`; the 1M-row exact performance test takes about 14 seconds on the development machine. That number represents only that machine and fixture, not a general performance promise; actual time depends on hardware, column count, key distribution, and rule settings.
 
-v0.1 processes data in memory with pandas. It is not a streaming engine and has no fixed file-size limit: available memory, column count, and row count together determine whether it fits. For large files, drop unrelated columns, check available memory, or split the data into batches; `fuzzy` mode computes pairwise similarities and is usually slower. v0.2 plans read-only DuckDB access (starting with Parquet) and streaming for large files.
+v0.1 processes data in memory with pandas and has no fixed file-size limit: available memory, column count, and row count together determine whether it fits. v0.2 (implemented on `main`, awaiting release) adds a streaming exact-key engine: it reads CSV / TSV / Parquet / DuckDB tables in chunks, stages rows in a temporary DuckDB database, and merges by normalized key without keeping both full tables in memory. Force it with `--stream` or `engine: stream`; `engine: auto` selects it automatically when keys are exact, both sides are streamable formats, the combined size is at least 32 MiB, and `duckdb` is importable. A 200k-row synthetic CSV slow test passes (regression check only). `fuzzy` keys and XLSX remain on the in-memory engine; for large files, drop unrelated columns, check available memory, or split the data into batches, and note that `fuzzy` computes pairwise similarities and is usually slower.
 
 ## Which Python versions and platforms are supported? How do I install it?
 
@@ -90,7 +91,7 @@ pipx install recon-diff
 recon-diff --version
 ```
 
-You can also use `uv tool install recon-diff` or `pip install recon-diff`; for fuzzy key matching install `pip install "recon-diff[fuzzy]"`. The GitHub Action installs the package and its `[fuzzy]` extra on the runner itself; the repository does not need to pre-install anything.
+You can also use `uv tool install recon-diff` or `pip install recon-diff`; for fuzzy key matching install `pip install "recon-diff[fuzzy]"`, and for Parquet / DuckDB / streaming install `pip install "recon-diff[duckdb]"`. The GitHub Action installs the package with its `[fuzzy,duckdb]` extras on the runner itself (since v0.2; the `v0.1.0` tag still installs `[fuzzy]` only); the repository does not need to pre-install anything.
 
 Repository CI runs unit tests and a packaging smoke test on Ubuntu / Windows × Python 3.11 / 3.12; the Action self-test covers Ubuntu / Windows / macOS. On Windows PowerShell the line continuation character is the backtick `` ` `` (use `\` on macOS / Linux). CSV / TSV files in GBK (GB18030) are auto-detected, or you can set `left.encoding` / `right.encoding` explicitly. Detailed guides are currently available in Simplified Chinese; English entry points are [README.en.md](../README.en.md) and this FAQ.
 
@@ -134,7 +135,7 @@ From the repository root (Windows PowerShell):
 
 Every configuration level forbids unknown fields (pydantic `extra="forbid"`): misspelled fields, wrong types, or invalid values raise `ConfigError` with a message like `field path: reason`. The CLI prints it and exits with code `2`; it never silently falls back to a default.
 
-Precedence is **explicit CLI argument > configuration file > built-in default**: `--key` replaces `key.columns`, `--value` replaces value columns (same-named on both sides), `--key-mode` overrides `key.mode`, and `--trim` / `--ignore-case` / `--normalize-width` merge with `key.normalize` (configuration items first, duplicates removed). `left.file` / `right.file` are descriptive only; the actual files always come from `--left` / `--right`.
+Precedence is **explicit CLI argument > configuration file > built-in default**: `--key` replaces `key.columns`, `--value` replaces value columns (same-named on both sides), `--key-mode` overrides `key.mode`, `--stream` / `--no-stream` overrides `engine` (`stream` / `memory`), `--left-table` / `--right-table` overrides `left.table` / `right.table`, and `--trim` / `--ignore-case` / `--normalize-width` merge with `key.normalize` (configuration items first, duplicates removed). `left.file` / `right.file` are descriptive only; the actual files always come from `--left` / `--right`.
 
 When re-running attribution with `recon-diff explain --diff-result FILE --config FILE`, non-empty `left` / `right` declarations (time column, time zone, currency column, filters) and the whole `explain` section from the config override the context stored in `diff-result.json`; `comparison` still uses the snapshot in `diff-result.json`.
 
