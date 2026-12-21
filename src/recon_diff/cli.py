@@ -116,8 +116,34 @@ def _read_template() -> str:
 
 @app.command()
 def compare(
-    left: Annotated[Path, typer.Option("--left", help="左侧报表文件（CSV / TSV / XLSX）。")],
-    right: Annotated[Path, typer.Option("--right", help="右侧报表文件（CSV / TSV / XLSX）。")],
+    left: Annotated[
+        Path,
+        typer.Option(
+            "--left",
+            help="左侧报表文件（CSV / TSV / XLSX / Parquet / DuckDB）。",
+        ),
+    ],
+    right: Annotated[
+        Path,
+        typer.Option(
+            "--right",
+            help="右侧报表文件（CSV / TSV / XLSX / Parquet / DuckDB）。",
+        ),
+    ],
+    left_table: Annotated[
+        str | None,
+        typer.Option(
+            "--left-table",
+            help="左侧 .duckdb / .ddb 文件中的表或视图名（可写 schema.table）。",
+        ),
+    ] = None,
+    right_table: Annotated[
+        str | None,
+        typer.Option(
+            "--right-table",
+            help="右侧 .duckdb / .ddb 文件中的表或视图名（可写 schema.table）。",
+        ),
+    ] = None,
     config: Annotated[
         Path | None,
         typer.Option("--config", help="对账配置 YAML（可用 recon-diff init 生成模板）。"),
@@ -182,6 +208,8 @@ def compare(
             config_model,
             left=left,
             right=right,
+            left_table=left_table,
+            right_table=right_table,
             key=key_columns,
             value=value_columns,
             abs_tolerance=abs_tolerance,

@@ -51,6 +51,7 @@ class SideConfig(BaseModel):
     name: str | None = None
     file: str | None = None
     sheet: str | int | None = None
+    table: str | None = None
     encoding: str | None = None
     delimiter: str | None = None
     time_column: str | None = None
@@ -62,6 +63,7 @@ class SideConfig(BaseModel):
     @field_validator(
         "name",
         "file",
+        "table",
         "encoding",
         "timezone",
         "time_column",
@@ -282,6 +284,8 @@ class CompareOptions:
     right_name: str
     left_sheet: str | int | None = None
     right_sheet: str | int | None = None
+    left_source_table: str | None = None
+    right_source_table: str | None = None
     left_encoding: str | None = None
     right_encoding: str | None = None
     left_delimiter: str | None = None
@@ -312,6 +316,8 @@ def resolve_compare_options(
     *,
     left: Path,
     right: Path,
+    left_table: str | None = None,
+    right_table: str | None = None,
     key: list[str] | None = None,
     value: list[str] | None = None,
     abs_tolerance: float | None = None,
@@ -386,6 +392,21 @@ def resolve_compare_options(
             raise ConfigError(f"{label} 必须是 ≥ 0 的有限数值，收到: {number}")
     effective_rel = max(rel_tol, pct_tol / 100.0)
 
+    left_source_table: str | None
+    if left_table is not None:
+        left_source_table = left_table.strip()
+        if not left_source_table:
+            raise ConfigError("--left-table 不能为空")
+    else:
+        left_source_table = left_cfg.table
+    right_source_table: str | None
+    if right_table is not None:
+        right_source_table = right_table.strip()
+        if not right_source_table:
+            raise ConfigError("--right-table 不能为空")
+    else:
+        right_source_table = right_cfg.table
+
     return CompareOptions(
         left_file=Path(left),
         right_file=Path(right),
@@ -393,6 +414,8 @@ def resolve_compare_options(
         right_name=right_cfg.name or Path(right).stem,
         left_sheet=left_cfg.sheet,
         right_sheet=right_cfg.sheet,
+        left_source_table=left_source_table,
+        right_source_table=right_source_table,
         left_encoding=left_cfg.encoding,
         right_encoding=right_cfg.encoding,
         left_delimiter=left_cfg.delimiter,

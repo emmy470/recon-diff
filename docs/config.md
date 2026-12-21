@@ -10,6 +10,8 @@
 - 校验失败时抛出 `ConfigError`，错误信息形如 `字段路径: 原因`；CLI 捕获后打印中文提示并以退出码 `2` 结束。
 - 参数优先级：**CLI 显式参数 > 配置文件 > 内置默认值**。
 - `left.file` / `right.file` 仅作说明用途；实际读取的文件始终由命令行 `--left` / `--right` 决定。
+- DuckDB 数据库文件（`.duckdb` / `.ddb`）的表 / 视图名由 `left.table` / `right.table` 或
+  `--left-table` / `--right-table` 指定；显式命令行参数覆盖配置。
 
 命令行开关与配置的对应关系：`--null-equal` / `--no-null-equal` 显式覆盖 `comparison.null_equal`
 （不传时沿用配置文件或默认值）；`--trim` / `--ignore-case` / `--normalize-width` 与
@@ -36,6 +38,7 @@
 | `name` | 字符串 | 文件名（不含扩展名） | 报告中展示的报表名称；空白字符串视为未设置 |
 | `file` | 字符串 | `null` | 仅作说明的文件名，不参与实际读取 |
 | `sheet` | 字符串或整数 | 第一个工作表 | 仅 `.xlsx` 使用：工作表名称，或 0 起始的索引 |
+| `table` | 字符串 | `null` | 仅 `.duckdb` / `.ddb` 使用：要读取的表或视图名，可写 `schema.table`；不执行任意 SQL |
 | `encoding` | 字符串 | 自动探测 | 仅 CSV/TSV 使用：显式指定编码（如 `utf-8`、`gbk`）时跳过自动探测 |
 | `delimiter` | 单字符字符串 | 自动判断 | 仅 CSV/TSV 使用：显式分隔符；制表符可写 `"\t"`、`"\\t"` 或 `tab` |
 | `time_column` | 字符串 | `null` | 时间列名，供 `time_window` / `late_arrival` 归因使用 |
@@ -57,6 +60,30 @@
 - 默认读取第一个工作表；`sheet` 可指定名称或 0 起始索引，找不到时错误信息会列出全部可用工作表名。
 - 所有单元格按字符串读入；数值单元格转为最短十进制表示（如 `12.3`、`100`），空单元格为 `""`。
 - 空工作表、空表头、重复表头与损坏的 `.xlsx` 均报 `InputError`。
+
+### 3.3 Parquet 与 DuckDB 读取约定（v0.2）
+
+- 支持 `.parquet` 文件，以及 `.duckdb` / `.ddb` 数据库文件中的表或视图（读取表/视图时必须配置
+  `left.table` / `right.table` 或传 `--left-table` / `--right-table`）。
+- 读取依赖可选安装：
+
+  ```shell
+  pip install "recon-diff[duckdb]"
+  # 或
+  pipx inject recon-diff duckdb
+  ```
+
+  未安装 `duckdb` 时使用上述输入会直接报错并给出安装提示，基础 CSV / TSV / XLSX 功能不受影响。
+- 所有单元格统一转为字符串：`NULL` → `""`；布尔值 → `true` / `false`；`DECIMAL` 保留标度且不用科学计数法；
+  日期、时间与时间戳使用 ISO 形式（时间戳以空格分隔日期与时间）；`BLOB` → 十六进制字符串；
+  `LIST` / `STRUCT` / `MAP` → JSON 字符串。数值型 Parquet 列不会保留原始前导零（需按字符串读取时请在写入
+  Parquet 前转为字符串）。
+- 数据库文件以 `read_only=True` 打开，同时禁用 DuckDB 外部访问与扩展自动安装：只读查询不能写出文件、
+  读取外部文件或安装扩展；引用外部文件的视图会报错。
+- 数据库输入只接受表 / 视图名（`table` 或 `schema.table`），标识符按 DuckDB 规则安全转义，不接受
+  任意 SQL、`COPY`、`ATTACH` 等语句。
+- 空 Parquet 表保留列结构与 0 行数据；损坏文件、空列名、重复列名、缺失表或缺失 `duckdb` 依赖均以
+  `InputError` / 退出码 `2` 报错并带文件路径。
 
 ## 4. `key`（主键配置）
 
@@ -182,4 +209,4 @@ key:
 |---|---|
 | `0` | 两份报表无差异，或差异全部落在容差内 |
 | `1` | 存在差异（可用于 CI 门禁） |
-| `2` | 配置或输入错误（配置文件、参数、CSV/TSV/XLSX 读取等问题） |
+| `2` | 配置或输入错误（配置文件、参数、CSV / TSV / XLSX / Parquet / DuckDB 读取等问题） |

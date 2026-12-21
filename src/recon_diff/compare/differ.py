@@ -515,12 +515,14 @@ def run_compare(options: CompareOptions) -> CompareRun:
     left_table = read_table(
         options.left_file,
         sheet=options.left_sheet,
+        table=options.left_source_table,
         encoding=options.left_encoding,
         delimiter=options.left_delimiter,
     )
     right_table = read_table(
         options.right_file,
         sheet=options.right_sheet,
+        table=options.right_source_table,
         encoding=options.right_encoding,
         delimiter=options.right_delimiter,
     )
