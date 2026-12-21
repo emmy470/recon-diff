@@ -65,3 +65,42 @@ Both inputs must be `diff-result.json` files written by `recon-diff compare` / `
 - Standard output: `--format text` prints the summary, overview, item changes, and rule changes (up to 10 differences by default); `md` / `json` print Markdown and the same payload as `baseline-result.json`.
 - `--out DIR` writes `baseline-report.md`, `baseline-report.html`, and `baseline-result.json` (`schema_version: 1`, `baseline_result`).
 - Exit codes: `0` = no new differences (persistent or resolved differences are allowed); `1` = new differences exist; `2` = argument, input, or compatibility error. This works well as a daily gate that fails only when new differences appear.
+
+## 3. Weekly report: `recon-diff weekly`
+
+Aggregate multiple `diff-result.json` snapshots from a week, in order, into one weekly report that answers four questions: how do differences evolve snapshot by snapshot, which items are new / resolved / persistent between adjacent snapshots, which keys recur across snapshots, and which attribution rules keep explaining differences.
+
+### 3.1 Usage
+
+```powershell
+recon-diff weekly `
+  --input "2026-12-20=out/2026-12-20/diff-result.json" `
+  --input "2026-12-21=out/2026-12-21/diff-result.json" `
+  --input "2026-12-22=out/2026-12-22/diff-result.json" `
+  --out out/weekly
+```
+
+Or scan a directory directly:
+
+```powershell
+recon-diff weekly --dir exports/weekly --out out/weekly
+```
+
+- `--input` is repeatable (at least two `diff-result.json` snapshots) and uses `LABEL=PATH`; when `LABEL=` is omitted, a file named `diff-result.json` takes its parent directory name, otherwise the file stem is used. Labels must be unique and keep input order.
+- `--dir DIR` recursively finds every `diff-result.json` under the directory in lexicographic relative-path order; the label is the relative parent directory path (a file directly under the root uses the root directory name). `--input` and `--dir` can be combined: explicit inputs are appended first in the given order, followed by the directory scan results.
+- All snapshots must share the same definitions: **key columns, key matching mode, and value column pairs must match**. Otherwise the command exits with code `2` and names the incompatible labels.
+
+### 3.2 Definitions
+
+- **Snapshot overview**: per snapshot, the number of differences, added / removed / changed rows, net delta (right − left), absolute delta, and explained ratio (`—` when attribution was not run).
+- **Adjacent-period changes**: for each pair of adjacent snapshots, reuse the stable identity `(kind, key, occurrence)` from baseline comparison to report new differences, resolved items, persistent items, persistent items whose amount or description changed, and absolute / net delta changes. Row order does not affect the result.
+- **Latest new differences**: details (kind, key, delta, description) of items classified as new in the last adjacent pair.
+- **Recurring keys**: difference items that appear with the same stable identity in at least two snapshots, with snapshot count, persistent periods (adjacent periods in which the item remains persistent), latest delta, cumulative absolute delta, and maximum absolute delta; sorted by snapshot count, persistent periods, and cumulative absolute delta descending.
+- **Attribution rule totals**: for snapshots with attribution, aggregate explained amounts per rule (snapshot count, cumulative explained amount, and explained amount in the latest attributed snapshot). When some snapshots were not attributed, only attributed snapshots are summed and the report notes this; when none were attributed, the report states that totals are unavailable.
+- The report's "adjacent-period new / resolved / persistent totals" are sums of counts across adjacent pairs; the same item can count as persistent in multiple periods, and the same applies to "persistent items changed".
+
+### 3.3 Outputs and exit codes
+
+- Standard output: `--format text` prints the summary, overview, snapshot overview, adjacent-period changes, latest new differences (up to 10 by default), recurring items (up to 10 by default), and attribution rule totals; `md` / `json` print Markdown and the same payload as `weekly-result.json`.
+- `--out DIR` writes `weekly-report.md`, `weekly-report.html` (single file, inline styles, zero external references), and `weekly-result.json` (`schema_version: 1`, `weekly_result`). In Markdown / HTML, latest new differences and recurring items show up to the first 20 rows; the full list is in `weekly-result.json`.
+- Exit codes: `0` = no adjacent period has new differences (persistent and resolved differences are allowed); `1` = at least one adjacent period has new differences; `2` = argument, input, or compatibility error. The weekly gate asks whether new differences appeared during the whole period, so it still returns `1` when an earlier adjacent period had new differences even if the last period has none.

@@ -20,8 +20,11 @@ from recon_diff.report import (
     render_markdown,
     render_multi_html,
     render_multi_markdown,
+    render_weekly_html,
+    render_weekly_markdown,
     write_excel,
 )
+from recon_diff.weekly import WeeklyResult
 
 SCHEMA_VERSION = 1
 
@@ -45,6 +48,14 @@ BASELINE_REPORT_FILENAMES: tuple[str, ...] = (
     BASELINE_REPORT_MARKDOWN,
     BASELINE_REPORT_HTML,
     BASELINE_RESULT_JSON,
+)
+WEEKLY_REPORT_MARKDOWN = "weekly-report.md"
+WEEKLY_REPORT_HTML = "weekly-report.html"
+WEEKLY_RESULT_JSON = "weekly-result.json"
+WEEKLY_REPORT_FILENAMES: tuple[str, ...] = (
+    WEEKLY_REPORT_MARKDOWN,
+    WEEKLY_REPORT_HTML,
+    WEEKLY_RESULT_JSON,
 )
 
 
@@ -72,6 +83,16 @@ class MultiReportFiles:
 @dataclass(frozen=True)
 class BaselineReportFiles:
     """一次基线对比报告写出的产物路径。"""
+
+    out_dir: Path
+    markdown: Path
+    html: Path
+    json: Path
+
+
+@dataclass(frozen=True)
+class WeeklyReportFiles:
+    """一次周报写出的产物路径。"""
 
     out_dir: Path
     markdown: Path
@@ -137,6 +158,16 @@ def build_baseline_payload(result: BaselineResult) -> dict[str, Any]:
     }
 
 
+def build_weekly_payload(result: WeeklyResult) -> dict[str, Any]:
+    """构造 weekly-result.json 的完整 JSON 结构。"""
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "tool": "recon-diff",
+        "tool_version": __version__,
+        "weekly_result": result.to_dict(),
+    }
+
+
 def _write_text(path: Path, text: str) -> Path:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -169,6 +200,13 @@ def write_multi_result_json(path: str | Path, result: MultiResult) -> Path:
 def write_baseline_result_json(path: str | Path, result: BaselineResult) -> Path:
     """写出 baseline-result.json（UTF-8、两空格缩进、末尾换行）。"""
     payload = build_baseline_payload(result)
+    text = json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n"
+    return _write_text(Path(path), text)
+
+
+def write_weekly_result_json(path: str | Path, result: WeeklyResult) -> Path:
+    """写出 weekly-result.json（UTF-8、两空格缩进、末尾换行）。"""
+    payload = build_weekly_payload(result)
     text = json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n"
     return _write_text(Path(path), text)
 
@@ -314,6 +352,25 @@ def write_baseline_reports(out_dir: str | Path, result: BaselineResult) -> Basel
     return files
 
 
+def write_weekly_reports(out_dir: str | Path, result: WeeklyResult) -> WeeklyReportFiles:
+    """把周报结果写成 weekly-report.md / weekly-report.html / weekly-result.json。"""
+    directory = Path(out_dir)
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ReconError(f"无法创建输出目录: {exc}", path=str(directory)) from exc
+    files = WeeklyReportFiles(
+        out_dir=directory,
+        markdown=directory / WEEKLY_REPORT_MARKDOWN,
+        html=directory / WEEKLY_REPORT_HTML,
+        json=directory / WEEKLY_RESULT_JSON,
+    )
+    _write_text(files.markdown, render_weekly_markdown(result))
+    _write_text(files.html, render_weekly_html(result))
+    write_weekly_result_json(files.json, result)
+    return files
+
+
 __all__ = [
     "BASELINE_REPORT_FILENAMES",
     "BASELINE_REPORT_HTML",
@@ -329,13 +386,19 @@ __all__ = [
     "REPORT_HTML",
     "REPORT_MARKDOWN",
     "SCHEMA_VERSION",
+    "WEEKLY_REPORT_FILENAMES",
+    "WEEKLY_REPORT_HTML",
+    "WEEKLY_REPORT_MARKDOWN",
+    "WEEKLY_RESULT_JSON",
     "BaselineReportFiles",
     "MultiReportFiles",
     "ReportFiles",
     "StoredDiffResult",
+    "WeeklyReportFiles",
     "build_baseline_payload",
     "build_multi_payload",
     "build_result_payload",
+    "build_weekly_payload",
     "context_from_result",
     "load_diff_result_json",
     "write_baseline_reports",
@@ -344,4 +407,6 @@ __all__ = [
     "write_multi_reports",
     "write_multi_result_json",
     "write_reports",
+    "write_weekly_reports",
+    "write_weekly_result_json",
 ]

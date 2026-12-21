@@ -193,15 +193,23 @@ def _check_compatible(previous: DiffResult, current: DiffResult) -> None:
         )
 
 
-def _identify(result: DiffResult) -> dict[str, _IdentifiedItem]:
-    """按 (kind, key, 同键出现序号) 生成稳定身份，不依赖会随行序变化的 item_id。"""
+def diff_identities(result: DiffResult) -> list[tuple[str, DiffItem]]:
+    """按 (kind, key, 同键出现序号) 生成稳定身份，保持差异项原有顺序。"""
     counts: dict[tuple[str, str], int] = {}
-    mapping: dict[str, _IdentifiedItem] = {}
+    identified: list[tuple[str, DiffItem]] = []
     for item in result.diff_items():
         bucket = (item.kind, item.key)
         occurrence = counts.get(bucket, 0) + 1
         counts[bucket] = occurrence
         identity = f"{item.kind}:{item.key}#{occurrence}"
+        identified.append((identity, item))
+    return identified
+
+
+def _identify(result: DiffResult) -> dict[str, _IdentifiedItem]:
+    """按稳定身份索引差异项，不依赖会随行序变化的 item_id。"""
+    mapping: dict[str, _IdentifiedItem] = {}
+    for identity, item in diff_identities(result):
         mapping[identity] = _IdentifiedItem(identity=identity, item_id=item.item_id, item=item)
     return mapping
 
@@ -379,4 +387,5 @@ __all__ = [
     "RuleDelta",
     "build_baseline",
     "compare_baseline_files",
+    "diff_identities",
 ]

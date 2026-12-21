@@ -23,6 +23,15 @@
   `io/writers.py` 新增 `write_baseline_reports`（写出 `baseline-report.md` /
   `baseline-report.html` / `baseline-result.json`）；`docs/workflows.md` /
   `docs/workflows.en.md` 增补基线对比章节；新增 `tests/test_baseline.py`。
+- D23 周报自动生成：新增 `src/recon_diff/weekly.py`（`parse_weekly_inputs` / `run_weekly` /
+  `build_weekly`，`--input LABEL=PATH` 可重复或 `--dir DIR` 递归扫描 `diff-result.json`，至少 2 份、
+  标签唯一、全部快照口径一致；输出逐期概览、相邻期新增 / 已解决 / 持续变化、最新一期新增明细、
+  跨期高频差异主键（出现快照数 / 持续期数 / 最新差额 / 累计绝对差额）与归因规则累计解释金额）、
+  `src/recon_diff/report/weekly.py`（终端 / Markdown / 单文件 HTML 渲染）；CLI 新增
+  `recon-diff weekly` 子命令（退出码 0 = 期间无新增差异、1 = 任一相邻期存在新增差异、
+  2 = 输入或口径错误）；`io/writers.py` 新增 `write_weekly_reports`（写出 `weekly-report.md` /
+  `weekly-report.html` / `weekly-result.json`）；`docs/workflows.md` / `docs/workflows.en.md`
+  增补周报章节；新增 `tests/test_weekly.py`。
 
 ## [0.3.0] - 2026-12-21
 
