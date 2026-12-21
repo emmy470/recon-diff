@@ -37,3 +37,31 @@ When `--value` is omitted, `multi` automatically uses **columns with the same na
 - Exit codes: `0` = all parties agree on every key; `1` = missing keys or value conflicts exist; `2` = argument or input error.
 
 Definition note: in the pairwise matrix, `added` means extra rows on the right and `removed` means extra rows on the left (left / right follow input order), and `total delta (right − left)` uses the same sign convention as `compare`. `multi` only performs cross-checks and amount totals; it does not run the 7 attribution rules. Use `recon-diff compare` on the key pair when attribution is needed.
+
+## 2. Baseline comparison: `recon-diff baseline`
+
+Compare the `diff-result.json` of an older snapshot (for example yesterday) with a newer one (today) to answer three questions: which differences are **new**, which are **resolved**, and which are **persistent**.
+
+### 2.1 Usage
+
+```powershell
+recon-diff baseline `
+  --previous out/2026-12-20/diff-result.json `
+  --current  out/2026-12-21/diff-result.json `
+  --out out/baseline
+```
+
+Both inputs must be `diff-result.json` files written by `recon-diff compare` / `explain`, and their definitions must be compatible: **key columns, key matching mode, and value column pairs must match**. Otherwise the command exits with code `2` and explains the mismatch instead of silently comparing different definitions.
+
+### 2.2 Item identity and status definitions
+
+- Difference identity uses `(kind, key, occurrence among the same kind and key)` instead of positional `item_id`, so row reordering or file reshuffling never turns a persistent difference into a false "resolved + new" pair. Duplicate difference rows for one key are numbered by occurrence.
+- **New**: present only in the current snapshot. **Resolved**: present only in the previous snapshot. **Persistent**: present in both, reporting the previous delta, current delta, and delta change (`current − previous`).
+- Persistent items are flagged with `amount_changed` (the primary delta differs when compared to two decimals) and `detail_changed` (description text changed); the report also counts how many persistent items changed.
+- When both snapshots contain attribution results, `explained_amount` is aggregated per rule with previous / current amount, change, and `new` / `resolved` / `persistent` status. If either snapshot was produced with `--no-explain`, rule comparison is skipped with a clear note.
+
+### 2.3 Outputs and exit codes
+
+- Standard output: `--format text` prints the summary, overview, item changes, and rule changes (up to 10 differences by default); `md` / `json` print Markdown and the same payload as `baseline-result.json`.
+- `--out DIR` writes `baseline-report.md`, `baseline-report.html`, and `baseline-result.json` (`schema_version: 1`, `baseline_result`).
+- Exit codes: `0` = no new differences (persistent or resolved differences are allowed); `1` = new differences exist; `2` = argument, input, or compatibility error. This works well as a daily gate that fails only when new differences appear.

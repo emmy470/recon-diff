@@ -19,7 +19,7 @@
 
 > **开发状态：v0.3.0 已发布（PyPI 与 GitHub Release）。** 核心库、命令行与桌面图形界面可用：配置校验与 CSV / TSV / XLSX 读取、Parquet 与 DuckDB 表 / 视图只读读取（`recon-diff[duckdb]`）、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、大文件精确流式引擎（`engine: auto | memory | stream` 或 `--stream/--no-stream`；fuzzy 与 XLSX 仍走内存路径）、归因引擎与全部 7 条规则、四格式报告层（终端摘要、Markdown、单文件 HTML、Excel 差异工作簿与 `diff-result.json`）、`compare` / `explain` / `init` / `gui` 子命令与退出码 `0` / `1` / `2`、Tkinter 桌面工作区与 Windows / Linux / macOS 独立可执行程序（无需安装 Python、Windows 无黑框控制台）、2 组独立对账示例、20 组可复算的合成基准，以及复合型 GitHub Action（对账 + Job Summary + 四件套 artifact + PR 评论，逐项见[路线图](#路线图)）。
 > 安装：`pipx install recon-diff`（[PyPI 项目页](https://pypi.org/project/recon-diff/)）；需要 Parquet / DuckDB / 流式能力时安装 `pip install "recon-diff[duckdb]"`（pipx 可用 `pipx inject recon-diff duckdb`）；桌面版见 [docs/desktop.md](docs/desktop.md)；发布记录见 [GitHub Release v0.3.0](https://github.com/emmy470/recon-diff/releases/tag/v0.3.0)。
-> **v0.4 开发中（待发布）**：新增 `recon-diff multi` 多方对账（A/B/C 交叉核对、两两差异矩阵与逐主键一致性问题清单），详见 [docs/workflows.md](docs/workflows.md)。
+> **v0.4 开发中（待发布）**：新增 `recon-diff multi` 多方对账（A/B/C 交叉核对、两两差异矩阵与逐主键一致性问题清单）与 `recon-diff baseline` 基线对比（昨日 / 今日差异的新增 / 已解决 / 持续判定），详见 [docs/workflows.md](docs/workflows.md)。
 
 > 两张报表差 16 万，多数时候不是系统坏了，而是口径不同。
 > `recon-diff` 读两份 CSV / Excel，按主键对齐差异行，自动比对时间窗口、过滤条件、去重键、币种、舍入这些候选归因，30 秒给出一份「差异在哪 16 万、因为什么」的报告。
@@ -108,13 +108,14 @@ recon-diff explain --diff-result out/gmv-recon/diff-result.json --format md
 | `recon-diff explain` | 对已有 `diff-result.json` 重新归因（可换配置） | `--diff-result FILE` `--config FILE` `--format text\|md\|json` `--out DIR` |
 | `recon-diff init` | 生成 `recon-diff.yaml` 配置模板 | `--output FILE`（默认 `recon-diff.yaml`）`--force` |
 | `recon-diff multi` | A/B/C 等多方报表按主键交叉核对，输出两两差异矩阵与按主键一致性结论 | `--input NAME=PATH`（可重复）`--key` `--value` `--table NAME=TABLE` `--sheet NAME=SHEET` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` |
+| `recon-diff baseline` | 比较旧 / 新两份 `diff-result.json`，列出新增 / 已解决 / 持续差异与规则贡献变化 | `--previous FILE` `--current FILE` `--format text\|md\|json` `--out DIR` |
 | `recon-diff gui` | 打开桌面图形界面（Tkinter 单窗口工作区） | `--left` `--right` `--config` `--check-runtime` `--self-test` |
 
 `--format` 只影响标准输出（`text` 为终端摘要、`md` 为 Markdown、`json` 为完整 `diff-result.json` 同构负载），`--out DIR` 始终写出四件套文件。`--null-equal` / `--no-null-equal` 未传时沿用配置或默认值，显式传入则覆盖配置。
 
 v0.2 起 `compare` 还支持 `--stream` / `--no-stream`（覆盖配置 `engine`）与 `--left-table` / `--right-table`（指定 `.duckdb` / `.ddb` 中的表或视图）。`engine: auto` 在 exact 主键、两侧均为可流式格式、两文件合计大小 ≥ 32 MiB 且已安装 `duckdb` 时自动启用流式，否则使用内存引擎；流式仅支持 exact 主键，fuzzy 与 XLSX 请使用内存引擎。
 
-v0.4 新增 `multi`（待发布）：用 `--input NAME=PATH` 传入 2 方及以上报表，按统一主键输出两两差异矩阵与「完全一致 / 部分缺失 / 值冲突」问题清单；`--out DIR` 写出 `multi-report.md` / `multi-report.html` / `multi-result.json`。完整用法、口径与退出码见 [docs/workflows.md](docs/workflows.md)。
+v0.4 新增 `multi` 与 `baseline`（待发布）：`multi` 用 `--input NAME=PATH` 传入 2 方及以上报表，按统一主键输出两两差异矩阵与「完全一致 / 部分缺失 / 值冲突」问题清单；`baseline` 用 `--previous` / `--current` 比较两份 `diff-result.json`，按稳定差异身份输出新增 / 已解决 / 持续差异与规则贡献变化（退出码 0 = 无新增差异、1 = 有新增差异）。`--out DIR` 分别写出 `multi-report.*` / `multi-result.json` 与 `baseline-report.*` / `baseline-result.json`。完整用法、口径与退出码见 [docs/workflows.md](docs/workflows.md)。
 
 ## 归因规则
 
@@ -325,7 +326,7 @@ steps:
 **v0.4（开发中，待发布）**
 
 - [x] D21 多方对账：`recon-diff multi` 支持 A/B/C 等多方交叉核对、两两差异矩阵与按主键一致性清单（`multi-report.md` / `multi-report.html` / `multi-result.json`）
-- [ ] 基线对比（昨天差异 vs 今天差异）
+- [x] D22 基线对比：`recon-diff baseline` 比较旧 / 新 `diff-result.json`，输出新增 / 已解决 / 持续差异与规则贡献变化（`baseline-report.md` / `baseline-report.html` / `baseline-result.json`）
 - [ ] 周报自动生成
 
 ## 许可、贡献与文档

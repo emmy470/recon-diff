@@ -1,4 +1,4 @@
-"""recon-diff 命令行入口：compare / explain / init / multi / gui。"""
+"""recon-diff 命令行入口：compare / explain / init / multi / baseline / gui。"""
 
 from __future__ import annotations
 
@@ -13,19 +13,23 @@ from rich.console import Console
 from rich.text import Text
 
 from recon_diff import __version__
+from recon_diff.baseline import BaselineResult, compare_baseline_files
 from recon_diff.compare import run_compare
 from recon_diff.config import apply_config_to_context, load_config, resolve_compare_options
 from recon_diff.errors import ConfigError, ReconError
 from recon_diff.explain import explain_diff, explain_run
 from recon_diff.io.writers import (
+    build_baseline_payload,
     build_multi_payload,
     build_result_payload,
     load_diff_result_json,
+    write_baseline_reports,
     write_multi_reports,
     write_reports,
 )
 from recon_diff.multi import MultiResult, parse_multi_inputs, run_multi
 from recon_diff.report import ReportView, build_report, render_console, render_markdown
+from recon_diff.report.baseline import render_baseline_console, render_baseline_markdown
 from recon_diff.report.multi import render_multi_console, render_multi_markdown
 
 app = typer.Typer(
@@ -123,6 +127,17 @@ def _emit_multi(result: MultiResult, fmt: str) -> None:
         typer.echo(render_multi_markdown(result), nl=False)
     else:
         payload = build_multi_payload(result)
+        typer.echo(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+
+
+def _emit_baseline(result: BaselineResult, fmt: str) -> None:
+    """按 --format 把基线对比结果输出到标准输出（text / md / json）。"""
+    if fmt == "text":
+        render_baseline_console(result, console=_out_console())
+    elif fmt == "md":
+        typer.echo(render_baseline_markdown(result), nl=False)
+    else:
+        payload = build_baseline_payload(result)
         typer.echo(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
 
 
@@ -416,6 +431,40 @@ def multi(
             )
         _emit_multi(result, fmt_value)
         exit_code = 1 if result.has_differences else 0
+    except ReconError as exc:
+        _fail(exc)
+    except OSError as exc:
+        _fail(ReconError(f"文件读写失败: {exc}"))
+    raise typer.Exit(code=exit_code)
+
+
+@app.command()
+def baseline(
+    previous: Annotated[Path, typer.Option("--previous", help="旧快照 diff-result.json 路径。")],
+    current: Annotated[Path, typer.Option("--current", help="新快照 diff-result.json 路径。")],
+    fmt: Annotated[str, typer.Option("--format", help="标准输出格式：text / md / json。")] = "text",
+    out: Annotated[
+        Path | None,
+        typer.Option(
+            "--out",
+            help="输出目录：写出 baseline-report.md / baseline-report.html / baseline-result.json。",
+        ),
+    ] = None,
+) -> None:
+    """基线对比：比较两份 diff-result.json，输出新增 / 已解决 / 持续差异。"""
+    exit_code = 0
+    try:
+        fmt_value = _normalize_format(fmt)
+        result = compare_baseline_files(previous, current)
+        if out is not None:
+            write_baseline_reports(out, result)
+            typer.echo(
+                f"已写出基线对比报告：{out}（baseline-report.md / baseline-report.html / "
+                "baseline-result.json）",
+                err=True,
+            )
+        _emit_baseline(result, fmt_value)
+        exit_code = 1 if result.has_new_differences else 0
     except ReconError as exc:
         _fail(exc)
     except OSError as exc:
