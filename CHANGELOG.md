@@ -15,6 +15,14 @@
   `recon-diff multi` 子命令；`io/writers.py` 新增 `write_multi_reports`（写出
   `multi-report.md` / `multi-report.html` / `multi-result.json`）；新增
   `docs/workflows.md` / `docs/workflows.en.md` 与 `tests/test_multi.py`。
+- D22 基线对比：新增 `src/recon_diff/baseline.py`（读取旧 / 新两份 `diff-result.json`，校验
+  主键列 / 主键模式 / 值列对口径一致；按 `(kind, key, 出现序号)` 生成稳定身份，输出新增 /
+  已解决 / 持续差异、持续项金额与说明变化标记、归因规则解释金额变化）、
+  `src/recon_diff/report/baseline.py`（终端 / Markdown / 单文件 HTML 渲染）；CLI 新增
+  `recon-diff baseline` 子命令（退出码 0 = 无新增差异、1 = 存在新增差异、2 = 输入或口径错误）；
+  `io/writers.py` 新增 `write_baseline_reports`（写出 `baseline-report.md` /
+  `baseline-report.html` / `baseline-result.json`）；`docs/workflows.md` /
+  `docs/workflows.en.md` 增补基线对比章节；新增 `tests/test_baseline.py`。
 
 ## [0.3.0] - 2026-12-21
 

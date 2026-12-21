@@ -8,11 +8,14 @@ from pathlib import Path
 from typing import Any
 
 from recon_diff import __version__
+from recon_diff.baseline import BaselineResult
 from recon_diff.errors import DiffResultError, ReconError
 from recon_diff.models import AttributionResult, DiffResult, ExplainContext
 from recon_diff.multi import MultiResult
 from recon_diff.report import (
     ReportView,
+    render_baseline_html,
+    render_baseline_markdown,
     render_html,
     render_markdown,
     render_multi_html,
@@ -35,6 +38,14 @@ MULTI_REPORT_FILENAMES: tuple[str, ...] = (
     MULTI_REPORT_HTML,
     MULTI_RESULT_JSON,
 )
+BASELINE_REPORT_MARKDOWN = "baseline-report.md"
+BASELINE_REPORT_HTML = "baseline-report.html"
+BASELINE_RESULT_JSON = "baseline-result.json"
+BASELINE_REPORT_FILENAMES: tuple[str, ...] = (
+    BASELINE_REPORT_MARKDOWN,
+    BASELINE_REPORT_HTML,
+    BASELINE_RESULT_JSON,
+)
 
 
 @dataclass(frozen=True)
@@ -51,6 +62,16 @@ class ReportFiles:
 @dataclass(frozen=True)
 class MultiReportFiles:
     """一次多方对账报告写出的产物路径。"""
+
+    out_dir: Path
+    markdown: Path
+    html: Path
+    json: Path
+
+
+@dataclass(frozen=True)
+class BaselineReportFiles:
+    """一次基线对比报告写出的产物路径。"""
 
     out_dir: Path
     markdown: Path
@@ -106,6 +127,16 @@ def build_multi_payload(result: MultiResult) -> dict[str, Any]:
     }
 
 
+def build_baseline_payload(result: BaselineResult) -> dict[str, Any]:
+    """构造 baseline-result.json 的完整 JSON 结构。"""
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "tool": "recon-diff",
+        "tool_version": __version__,
+        "baseline_result": result.to_dict(),
+    }
+
+
 def _write_text(path: Path, text: str) -> Path:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -131,6 +162,13 @@ def write_diff_result_json(
 def write_multi_result_json(path: str | Path, result: MultiResult) -> Path:
     """写出 multi-result.json（UTF-8、两空格缩进、末尾换行）。"""
     payload = build_multi_payload(result)
+    text = json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n"
+    return _write_text(Path(path), text)
+
+
+def write_baseline_result_json(path: str | Path, result: BaselineResult) -> Path:
+    """写出 baseline-result.json（UTF-8、两空格缩进、末尾换行）。"""
+    payload = build_baseline_payload(result)
     text = json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n"
     return _write_text(Path(path), text)
 
@@ -257,7 +295,30 @@ def write_multi_reports(out_dir: str | Path, result: MultiResult) -> MultiReport
     return files
 
 
+def write_baseline_reports(out_dir: str | Path, result: BaselineResult) -> BaselineReportFiles:
+    """把基线对比结果写成 baseline-report.md / baseline-report.html / baseline-result.json。"""
+    directory = Path(out_dir)
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ReconError(f"无法创建输出目录: {exc}", path=str(directory)) from exc
+    files = BaselineReportFiles(
+        out_dir=directory,
+        markdown=directory / BASELINE_REPORT_MARKDOWN,
+        html=directory / BASELINE_REPORT_HTML,
+        json=directory / BASELINE_RESULT_JSON,
+    )
+    _write_text(files.markdown, render_baseline_markdown(result))
+    _write_text(files.html, render_baseline_html(result))
+    write_baseline_result_json(files.json, result)
+    return files
+
+
 __all__ = [
+    "BASELINE_REPORT_FILENAMES",
+    "BASELINE_REPORT_HTML",
+    "BASELINE_REPORT_MARKDOWN",
+    "BASELINE_RESULT_JSON",
     "DIFF_RESULT_JSON",
     "MULTI_REPORT_FILENAMES",
     "MULTI_REPORT_HTML",
@@ -268,15 +329,19 @@ __all__ = [
     "REPORT_HTML",
     "REPORT_MARKDOWN",
     "SCHEMA_VERSION",
+    "BaselineReportFiles",
     "MultiReportFiles",
     "ReportFiles",
     "StoredDiffResult",
+    "build_baseline_payload",
     "build_multi_payload",
     "build_result_payload",
     "context_from_result",
     "load_diff_result_json",
+    "write_baseline_reports",
+    "write_baseline_result_json",
+    "write_diff_result_json",
     "write_multi_reports",
     "write_multi_result_json",
-    "write_diff_result_json",
     "write_reports",
 ]

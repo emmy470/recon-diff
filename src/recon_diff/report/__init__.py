@@ -1,5 +1,15 @@
 """报告层：统一视图与终端 / Markdown / HTML / Excel 四种渲染。"""
 
+from recon_diff.report.baseline import (
+    BASELINE_CONSOLE_MAX_ENTRIES,
+    BASELINE_STATUS_LABELS,
+    baseline_overview_rows,
+    baseline_scope_rows,
+    baseline_summary,
+    render_baseline_console,
+    render_baseline_html,
+    render_baseline_markdown,
+)
 from recon_diff.report.common import (
     KIND_LABELS,
     RESIDUAL_ID_LIMIT,
@@ -27,6 +37,8 @@ from recon_diff.report.multi import (
 )
 
 __all__ = [
+    "BASELINE_CONSOLE_MAX_ENTRIES",
+    "BASELINE_STATUS_LABELS",
     "CONSOLE_MAX_ITEMS",
     "KIND_LABELS",
     "MULTI_CONSOLE_MAX_ISSUES",
@@ -35,6 +47,9 @@ __all__ = [
     "ReportExplanation",
     "ReportItem",
     "ReportView",
+    "baseline_overview_rows",
+    "baseline_scope_rows",
+    "baseline_summary",
     "build_report",
     "format_amount",
     "format_ratio",
@@ -42,6 +57,9 @@ __all__ = [
     "multi_overview_rows",
     "multi_scope_rows",
     "multi_summary",
+    "render_baseline_console",
+    "render_baseline_html",
+    "render_baseline_markdown",
     "render_console",
     "render_html",
     "render_markdown",

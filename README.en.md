@@ -19,7 +19,7 @@
 
 > **Status: v0.3.0 is published on PyPI and GitHub Releases.** The core library, CLI, and desktop GUI are available: config validation and CSV / TSV / XLSX readers, read-only Parquet and DuckDB table / view readers (`recon-diff[duckdb]`), key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, a streaming exact-key engine for large files (`engine: auto | memory | stream` or `--stream/--no-stream`; fuzzy keys and XLSX stay on the in-memory path), the attribution engine with all 7 rules, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` / `gui` subcommands with exit codes `0` / `1` / `2`, a Tkinter desktop workspace and standalone executables for Windows / Linux / macOS (no Python required, no console window on Windows), 2 standalone reconciliation examples, 20 reproducible synthetic benchmarks, and a composite GitHub Action (reconcile + job summary + four-file artifact + PR comment; see the [Roadmap](#roadmap)).
 > Install with `pipx install recon-diff` ([PyPI project page](https://pypi.org/project/recon-diff/)); for Parquet / DuckDB / streaming install `pip install "recon-diff[duckdb]"` (with pipx use `pipx inject recon-diff duckdb`); desktop builds: [docs/desktop.md](docs/desktop.md); release records: [GitHub Release v0.3.0](https://github.com/emmy470/recon-diff/releases/tag/v0.3.0).
-> **v0.4 in development (not yet released)**: adds `recon-diff multi` for cross-checking A/B/C reports with a pairwise difference matrix and per-key consistency issues; see [docs/workflows.en.md](docs/workflows.en.md).
+> **v0.4 in development (not yet released)**: adds `recon-diff multi` for cross-checking A/B/C reports with a pairwise difference matrix and per-key consistency issues, plus `recon-diff baseline` for comparing yesterday's and today's diffs into new / resolved / persistent items; see [docs/workflows.en.md](docs/workflows.en.md).
 
 > Two reports differ by 160k, and most of the time the system is not broken — the definitions are.
 > `recon-diff` reads two CSV / Excel exports, aligns rows by key, and checks candidate explanations such as time windows, filter conditions, duplicate keys, currency, and rounding. In 30 seconds you get a report of where the 160k went and why.
@@ -108,13 +108,14 @@ All three subcommands are wired to the library: `compare` reconciles and attribu
 | `recon-diff explain` | Re-run attribution on an existing `diff-result.json` with a different config | `--diff-result FILE` `--config FILE` `--format text\|md\|json` `--out DIR` |
 | `recon-diff init` | Generate a `recon-diff.yaml` config template | `--output FILE` (default `recon-diff.yaml`) `--force` |
 | `recon-diff multi` | Cross-check A/B/C (or more) reports by key: pairwise difference matrix and per-key consistency issues | `--input NAME=PATH` (repeatable) `--key` `--value` `--table NAME=TABLE` `--sheet NAME=SHEET` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` |
+| `recon-diff baseline` | Compare previous / current `diff-result.json` files: new, resolved, and persistent differences plus rule contribution changes | `--previous FILE` `--current FILE` `--format text\|md\|json` `--out DIR` |
 | `recon-diff gui` | Open the desktop window (Tkinter single-window workspace) | `--left` `--right` `--config` `--check-runtime` `--self-test` |
 
 `--format` only affects standard output (`text` terminal summary, `md` Markdown, `json` the complete `diff-result.json`-shaped payload), while `--out DIR` always writes the four files. `--null-equal` / `--no-null-equal` keep the config or default when omitted and override it when passed explicitly.
 
 Since v0.2, `compare` also supports `--stream` / `--no-stream` (overriding `engine`) and `--left-table` / `--right-table` (selecting a table or view in `.duckdb` / `.ddb`). With `engine: auto`, exact keys, streamable formats on both sides, a combined file size of at least 32 MiB, and an importable `duckdb` select streaming automatically; otherwise the in-memory engine is used. Streaming supports exact keys only, so use the in-memory engine for fuzzy keys and XLSX.
 
-v0.4 adds `multi` (not yet released): pass two or more reports with `--input NAME=PATH` to get a pairwise difference matrix and an "agree / missing / conflict" issue list by key; `--out DIR` writes `multi-report.md` / `multi-report.html` / `multi-result.json`. See [docs/workflows.en.md](docs/workflows.en.md) for usage, definitions, and exit codes.
+v0.4 adds `multi` and `baseline` (not yet released): `multi` accepts two or more reports via `--input NAME=PATH` and produces a pairwise difference matrix plus an "agree / missing / conflict" issue list; `baseline` compares two `diff-result.json` snapshots via `--previous` / `--current` using stable item identities and reports new / resolved / persistent differences plus rule contribution changes (exit 0 = no new differences, 1 = new differences). `--out DIR` writes `multi-report.*` / `multi-result.json` or `baseline-report.*` / `baseline-result.json`. See [docs/workflows.en.md](docs/workflows.en.md) for usage, definitions, and exit codes.
 
 ## Attribution rules
 
@@ -325,7 +326,7 @@ Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation rati
 **v0.4 (in development, not yet released)**
 
 - [x] D21 Multi-party reconciliation: `recon-diff multi` cross-checks A/B/C and more, with a pairwise difference matrix and per-key consistency issues (`multi-report.md` / `multi-report.html` / `multi-result.json`)
-- [ ] Baseline comparison (yesterday's diff vs today's diff)
+- [x] D22 Baseline comparison: `recon-diff baseline` compares previous / current `diff-result.json` and reports new / resolved / persistent differences plus rule contribution changes (`baseline-report.md` / `baseline-report.html` / `baseline-result.json`)
 - [ ] Automated weekly reports
 
 ## License, contribution, and docs

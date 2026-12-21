@@ -60,7 +60,7 @@ def test_version_flag() -> None:
 def test_help_lists_commands() -> None:
     result = _invoke(["--help"])
     assert result.exit_code == 0
-    for command in ("compare", "explain", "init", "multi", "gui"):
+    for command in ("compare", "explain", "init", "multi", "baseline", "gui"):
         assert command in _plain(result.stdout)
 
 

@@ -37,3 +37,31 @@ recon-diff multi `
 - 退出码：`0` = 所有参与方在所有主键上一致；`1` = 存在部分缺失或值冲突；`2` = 参数或输入错误。
 
 口径提示：两两矩阵中的 `新增` 指右方多出、`缺失` 指左方多出（左 / 右按参与方输入顺序），`总差额（右−左）` 与 `compare` 的符号约定一致。`multi` 只做交叉核对与金额汇总，不运行 7 条归因规则；需要归因时请对关键两方使用 `recon-diff compare`。
+
+## 2. 基线对比：`recon-diff baseline`
+
+把旧快照（例如昨天）与新快照（例如今天）的 `diff-result.json` 放在一起比较，回答三个问题：哪些差异是**新增**的、哪些**已解决**、哪些**持续存在**。
+
+### 2.1 用法
+
+```powershell
+recon-diff baseline `
+  --previous out/2026-12-20/diff-result.json `
+  --current  out/2026-12-21/diff-result.json `
+  --out out/baseline
+```
+
+两份输入必须是 `recon-diff compare` / `explain` 写出的 `diff-result.json`，且口径兼容：**主键列、主键匹配模式与值列对必须一致**，否则直接以退出码 `2` 报错并说明差异，不会悄悄混比不同口径。
+
+### 2.2 差异身份与状态口径
+
+- 差异项身份使用 `(kind, key, 同键同类出现序号)` 而不是位置型 `item_id`，因此行顺序变化或文件重排不会把持续差异误判成「已解决 + 新增」；同一主键有重复差异行时按出现次序编号。
+- **新增差异**：只在当前快照出现；**已解决差异**：只在旧快照出现；**持续差异**：两份快照都存在，并给出旧差额、新差额与差额变化（`新 − 旧`）。
+- 持续差异会标记 `amount_changed`（主差额按两位小数比较发生变化）与 `detail_changed`（说明文本变化），报告中单列「持续差异中发生变化」数量。
+- 若两份快照都执行过归因，按规则汇总 `explained_amount`：给出每条规则旧 / 新解释金额、变化与 `new` / `resolved` / `persistent` 状态；任一份快照未执行归因（`--no-explain`）时不做规则比较并明确提示。
+
+### 2.3 输出与退出码
+
+- 标准输出：`--format text` 打印摘要、概览、差异项变化与归因规则变化（默认最多显示前 10 项差异）；`md` / `json` 分别输出 Markdown 与 `baseline-result.json` 同构负载。
+- `--out DIR` 写出 `baseline-report.md`、`baseline-report.html`、`baseline-result.json`（`schema_version: 1`、`baseline_result`）。
+- 退出码：`0` = 没有新增差异（允许存在持续差异或已解决差异）；`1` = 存在新增差异；`2` = 参数、输入或口径兼容性错误。适合做「今天不能比昨天多出新差异」的巡检门禁。
