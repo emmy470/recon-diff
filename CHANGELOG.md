@@ -5,6 +5,24 @@
 
 ## [Unreleased]
 
+### Added
+
+- D17 桌面可视化数据模型：新增 `src/recon_diff/gui_dashboard.py`（看板 6 张卡片的数值与配色：
+  差异合计 / 新增 / 缺失 / 变更 / 总差额 / 解释率，行构成比例条与健康概览文字）与
+  `src/recon_diff/gui_model.py`（`CompareRequest` 表单校验、`GuiController` 对账与四件套导出、
+  归因结论行与残差桶、差异清单搜索 / 类型过滤 / 截断、归因与差异项详情、配置模板写出）；
+  新增 `tests/test_gui_model.py`（32 项，无 Tk 依赖）。
+- D18 Tkinter 桌面界面与桌面自检：新增 `src/recon_diff/gui.py`（单窗口工作区：标题区、左右报表 /
+  配置 / 主键 / 值列 / 容差 / 主键模式 / 引擎 / 归一化 / DuckDB 表名输入区、6 张看板卡片与构成
+  比例条、归因结论与差异清单双标签页、右侧详情面板（指标块 + 说明 + 证据 JSON）、状态栏、进度条、
+  「导出四件套…」与「打开 HTML 报告」按钮；后台线程对账 + `after` 轮询，F5 / Ctrl+Enter 对账、
+  Ctrl+E 导出）；新增 `src/recon_diff/desktop.py`（无控制台图形入口：`--version` / `--left` /
+  `--right` / `--config` / `--check-runtime` / `--self-test`，启动失败写诊断日志并在 Windows 弹出
+  原生错误框）与 `src/recon_diff/desktop_selftest.py`（真实 Tk 走通对账 → 看板 → 归因 / 差异详情
+  → 过滤 → 复制 → 导出 → 打开报告 → 生成模板）；CLI 新增 `gui` 子命令
+  （`recon-diff gui [--left] [--right] [--config] [--check-runtime]`）；新增 `tests/test_gui.py`
+  与 `tests/test_desktop.py`。
+
 ## [0.2.0] - 2026-12-21
 
 ### Added

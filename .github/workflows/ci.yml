@@ -55,8 +55,19 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
 
+      - name: Install virtual display (Linux GUI tests)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth
+
       - name: Tests (unit + coverage)
+        if: runner.os != 'Linux'
         run: pytest -q -m "not slow" --cov=recon_diff --cov-report=term-missing --cov-fail-under=85
+
+      - name: Tests (unit + coverage, Linux under Xvfb)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a pytest -q -m "not slow" --cov=recon_diff --cov-report=term-missing --cov-fail-under=85
 
       - name: Tests (slow performance, no coverage overhead)
         run: pytest -q -m slow

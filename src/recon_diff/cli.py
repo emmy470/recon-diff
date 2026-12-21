@@ -312,6 +312,30 @@ def init(
         _fail(ReconError(f"文件读写失败: {exc}"))
 
 
+@app.command()
+def gui(
+    left: Annotated[str | None, typer.Option("--left", help="左表文件（可选）。")] = None,
+    right: Annotated[str | None, typer.Option("--right", help="右表文件（可选）。")] = None,
+    config: Annotated[str | None, typer.Option("--config", help="对账配置 YAML（可选）。")] = None,
+    check_runtime: Annotated[
+        bool, typer.Option("--check-runtime", help="检查图形环境后退出。")
+    ] = False,
+) -> None:
+    """打开桌面可视化界面（需要 Tkinter）。"""
+    try:
+        from recon_diff import gui as gui_module
+    except Exception as exc:
+        _fail(ReconError(f"当前 Python 缺少 Tkinter 图形运行时: {exc}"))
+    try:
+        if check_runtime:
+            typer.echo(f"Tkinter {gui_module.gui_runtime_check()} 可用")
+            return
+        code = gui_module.run_gui(left=left or "", right=right or "", config=config or "")
+    except Exception as exc:
+        _fail(ReconError(f"无法启动图形界面: {exc}"))
+    raise typer.Exit(code=code)
+
+
 def main() -> None:
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
