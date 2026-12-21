@@ -22,6 +22,26 @@
   → 过滤 → 复制 → 导出 → 打开报告 → 生成模板）；CLI 新增 `gui` 子命令
   （`recon-diff gui [--left] [--right] [--config] [--check-runtime]`）；新增 `tests/test_gui.py`
   与 `tests/test_desktop.py`。
+- D19 三平台桌面打包与发布工作流：新增 `packaging/recon-diff.spec`（PyInstaller：打包
+  `recon_diff/assets` 与 `recon_diff/templates`、`collect_submodules("recon_diff")`；Windows / Linux
+  为单文件程序，macOS 生成 `recon-diff.app`，bundle id 为 `io.github.emmy470.recon-diff`；`--gui`
+  选择窗口入口 `recon-diff-gui` 且 `console=False`，CLI 入口保持控制台子系统）、
+  `packaging/recon_diff_gui_entrypoint.py` / `recon_diff_cli_entrypoint.py` 与
+  `scripts/build-desktop.py`（仅在原生宿主构建，产物命名
+  `recon-diff-<version>-<system>-<arch>(-gui)`，Windows 校验 PE 子系统 GUI=2 / CUI=3，Linux 输出
+  单成员 `755` 的 `-gui.tar.gz`，macOS 输出含 `recon-diff.app` 的 `-gui.tar.gz`，各平台生成
+  `SHA256SUMS-<system>-<arch>.txt`，拒绝覆盖已有产物）；新增 `scripts/generate_logo.py`（用 Pillow
+  按 `assets/logo.svg` 重绘 `assets/logo.png`、`src/recon_diff/assets/icon.png` / `icon.ico`、
+  `packaging/recon-diff.ico` / `recon-diff.icns`）；新增 `.github/workflows/desktop-build.yml`
+  （push `v*` tag 或手动触发：Windows x64、Linux x64（Ubuntu 22.04 构建，22.04 / 24.04 复验）、
+  macOS arm64 / x86_64 四目标构建并运行 `--check-runtime` / `--self-test` 与 CLI 冒烟，上传 artifact
+  与清单）及 `.github/workflows/attach-desktop-release.yml`（手动触发：校验 annotated tag、构建运行、
+  artifact digest 与各平台清单，汇总 `SHA256SUMS.txt` 上传 Release 并逐个核对附件 digest 与大小）；
+  `pyproject.toml` 新增 `[exe]` 可选依赖（`pillow>=10`、`pyinstaller>=6.22`），sdist 纳入 `/assets`
+  与 `/packaging`；新增 `docs/desktop.md`，中英文 README 增补桌面版安装说明、`recon-diff gui`
+  命令与路线图（原 v0.3 多方对账 / 基线对比 / 周报顺延至 v0.4）；新增
+  `tests/test_desktop_packaging.py`（图标资产、spec 与入口脚本、构建脚本宿主映射与 PE 解析、
+  两个工作流的 YAML 契约、打包元数据与桌面文档）。
 
 ## [0.2.0] - 2026-12-21
 

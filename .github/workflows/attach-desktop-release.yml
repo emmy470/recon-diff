@@ -1,0 +1,126 @@
+name: attach desktop release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to attach desktop builds to (for example, v0.3.0)
+        required: true
+        type: string
+      desktop_run:
+        description: Successful desktop build run ID for that tag
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: attach-desktop-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  attach:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      BUILD_RUN: ${{ inputs.desktop_run }}
+    steps:
+      - name: Verify tag, build run, and release
+        id: source
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          version=${TAG#v}
+          repo="repos/$GH_REPO"
+          tag_object=$(gh api "$repo/git/ref/tags/$TAG" --jq '.object | select(.type == "tag") | .sha')
+          [[ "$tag_object" =~ ^[a-f0-9]{40}$ ]]
+          commit=$(gh api "$repo/git/tags/$tag_object" --jq '.object | select(.type == "commit") | .sha')
+          [[ "$commit" =~ ^[a-f0-9]{40}$ ]]
+          gh api "$repo/actions/runs/$BUILD_RUN" | jq -e --arg tag "$TAG" --arg commit "$commit" '
+            .path == ".github/workflows/desktop-build.yml" and .event == "push" and
+            .head_branch == $tag and .head_sha == $commit and .conclusion == "success"' >/dev/null
+          release=$(gh api "$repo/releases/tags/$TAG" | jq -er '.id')
+          [[ "$release" =~ ^[0-9]+$ ]]
+          printf 'release_id=%s\nversion=%s\n' "$release" "$version" >> "$GITHUB_OUTPUT"
+
+      - name: Download and verify desktop artifacts
+        env:
+          VERSION: ${{ steps.source.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist && cd dist
+          repo="repos/$GH_REPO"
+          artifact_json=$(gh api "$repo/actions/runs/$BUILD_RUN/artifacts?per_page=100")
+          for target in windows-x86_64 linux-x86_64 macos-arm64 macos-x86_64; do
+            artifact=$(jq -cer --arg name "desktop-$target" '
+              [.artifacts[] | select(.name == $name and (.expired | not))] | select(length == 1) | .[0]' <<< "$artifact_json")
+            artifact_id=$(jq -r '.id' <<< "$artifact")
+            checksum=$(jq -r '.digest' <<< "$artifact")
+            [[ "$artifact_id" =~ ^[0-9]+$ && "$checksum" =~ ^sha256:[a-f0-9]{64}$ ]]
+            curl --fail --silent --show-error --location --retry 2 --max-time 180 \
+              -H "Authorization: Bearer $GH_TOKEN" -o "$target.zip" \
+              "https://api.github.com/$repo/actions/artifacts/$artifact_id/zip"
+            printf '%s  %s\n' "${checksum#sha256:}" "$target.zip" | sha256sum --check -
+            mkdir -p "$target" && unzip -q "$target.zip" -d "$target"
+          done
+
+      - name: Verify manifests and attach to the release
+        env:
+          VERSION: ${{ steps.source.outputs.version }}
+          RELEASE_ID: ${{ steps.source.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GH_REPO"
+          cd dist
+          version="$VERSION"
+          check_zip() {
+            local zip_name="$1"
+            shift
+            [[ $(unzip -Z1 "$zip_name" | sort) == "$(printf '%s\n' "$@" | sort)" ]]
+          }
+          check_zip windows-x86_64.zip \
+            "recon-diff-$version-windows-x86_64-gui.exe" \
+            "recon-diff-$version-windows-x86_64.exe" \
+            "SHA256SUMS-windows-x86_64.txt"
+          check_zip linux-x86_64.zip \
+            "recon-diff-$version-linux-x86_64-gui.tar.gz" \
+            "SHA256SUMS-linux-x86_64.txt"
+          check_zip macos-arm64.zip \
+            "recon-diff-$version-macos-arm64-gui.tar.gz" \
+            "SHA256SUMS-macos-arm64.txt"
+          check_zip macos-x86_64.zip \
+            "recon-diff-$version-macos-x86_64-gui.tar.gz" \
+            "SHA256SUMS-macos-x86_64.txt"
+          for target in windows-x86_64 linux-x86_64 macos-arm64 macos-x86_64; do
+            (cd "$target" && sha256sum -c "SHA256SUMS-$target.txt")
+          done
+          assets=(
+            "recon-diff-$version-windows-x86_64-gui.exe"
+            "recon-diff-$version-windows-x86_64.exe"
+            "recon-diff-$version-linux-x86_64-gui.tar.gz"
+            "recon-diff-$version-macos-arm64-gui.tar.gz"
+            "recon-diff-$version-macos-x86_64-gui.tar.gz"
+          )
+          for target in windows-x86_64 linux-x86_64 macos-arm64 macos-x86_64; do
+            for asset in "${assets[@]}"; do
+              if [[ -f "$target/$asset" ]]; then cp "$target/$asset" .; fi
+            done
+          done
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          gh release upload "$TAG" "${assets[@]}" SHA256SUMS.txt --clobber
+          asset_json=$(gh api "$repo/releases/$RELEASE_ID/assets?per_page=100")
+          for asset in "${assets[@]}" SHA256SUMS.txt; do
+            digest=$(sha256sum "$asset" | cut -d' ' -f1)
+            size=$(stat -c '%s' "$asset")
+            jq -e --arg name "$asset" --arg digest "sha256:$digest" --argjson size "$size" '
+              .[] | select(.name == $name and .state == "uploaded" and .digest == $digest and .size == $size)' \
+              <<< "$asset_json" >/dev/null
+            echo "Verified attachment: $asset ($size bytes, sha256:$digest)"
+          done

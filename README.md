@@ -19,6 +19,7 @@
 
 > **开发状态：v0.2.0 已发布（PyPI 与 GitHub Release）。** 核心库与命令行可用：配置校验与 CSV / TSV / XLSX 读取、Parquet 与 DuckDB 表 / 视图只读读取（`recon-diff[duckdb]`）、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、大文件精确流式引擎（`engine: auto | memory | stream` 或 `--stream/--no-stream`；fuzzy 与 XLSX 仍走内存路径）、归因引擎与全部 7 条规则、四格式报告层（终端摘要、Markdown、单文件 HTML、Excel 差异工作簿与 `diff-result.json`）、`compare` / `explain` / `init` 子命令与退出码 `0` / `1` / `2`、2 组独立对账示例、20 组可复算的合成基准，以及复合型 GitHub Action（对账 + Job Summary + 四件套 artifact + PR 评论，逐项见[路线图](#路线图)）。
 > 安装：`pipx install recon-diff`（[PyPI 项目页](https://pypi.org/project/recon-diff/)）；需要 Parquet / DuckDB / 流式能力时安装 `pip install "recon-diff[duckdb]"`（pipx 可用 `pipx inject recon-diff duckdb`）；发布记录见 [GitHub Release v0.2.0](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0)。
+> **v0.3.0 开发中**：桌面可视化界面与 Windows / Linux / macOS 独立可执行程序（见 [docs/desktop.md](docs/desktop.md)）；原 v0.3 计划的多方对账、基线对比与周报顺延至 v0.4。
 
 > 两张报表差 16 万，多数时候不是系统坏了，而是口径不同。
 > `recon-diff` 读两份 CSV / Excel，按主键对齐差异行，自动比对时间窗口、过滤条件、去重键、币种、舍入这些候选归因，30 秒给出一份「差异在哪 16 万、因为什么」的报告。
@@ -53,6 +54,14 @@ python -m venv .venv
 
 macOS / Linux 将最后两行换成 `source .venv/bin/activate`、`pip install -e ".[dev]"` 与 `recon-diff --version`。
 `fuzzy` 主键匹配依赖 `rapidfuzz`，已包含在 `[dev]` 中；运行期按需安装可用 `pip install "recon-diff[fuzzy]"`。
+
+### 桌面版（Windows / Linux / macOS，无需安装 Python）
+
+不想装 Python，或更习惯图形界面：到 [GitHub Releases](https://github.com/emmy470/recon-diff/releases) 下载对应平台的独立程序（Windows x64 `recon-diff-<版本>-windows-x86_64-gui.exe`、Linux x64 `-linux-x86_64-gui.tar.gz`、macOS `-macos-arm64-gui.tar.gz` / `-macos-x86_64-gui.tar.gz`），打开即可使用——Windows 为 GUI 子系统程序，**不会弹出黑色命令行窗口**。
+
+界面为单窗口工作区：选择左右报表与可选的配置文件 → 「开始对账」→ 查看看板卡片（差异合计 / 新增 / 缺失 / 变更 / 总差额 / 解释率）、归因结论与差异清单，选中差异项查看右侧详情与证据 JSON → 「导出四件套…」或「打开 HTML 报告」。也支持从源码启动图形界面：`recon-diff gui [--left ...] [--right ...] [--config ...]`；`recon-diff gui --check-runtime` 与 `--self-test` 用于自检。
+
+各平台运行要求、SHA-256 校验、Windows SmartScreen / macOS Gatekeeper 首次打开说明、以及用 `pip install ".[exe]"` + `python scripts/build-desktop.py` 从源码打三平台安装包，见 [docs/desktop.md](docs/desktop.md)。
 
 ## 快速开始
 
@@ -98,6 +107,7 @@ recon-diff explain --diff-result out/gmv-recon/diff-result.json --format md
 | `recon-diff compare` | 读取左右两份报表，按主键对齐、比较差异并归因 | `--left` `--right` `--config` `--key` `--value` `--left-table` `--right-table` `--stream/--no-stream` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--key-mode exact\|fuzzy` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` `--no-explain` |
 | `recon-diff explain` | 对已有 `diff-result.json` 重新归因（可换配置） | `--diff-result FILE` `--config FILE` `--format text\|md\|json` `--out DIR` |
 | `recon-diff init` | 生成 `recon-diff.yaml` 配置模板 | `--output FILE`（默认 `recon-diff.yaml`）`--force` |
+| `recon-diff gui` | 打开桌面图形界面（Tkinter 单窗口工作区） | `--left` `--right` `--config` `--check-runtime` `--self-test` |
 
 `--format` 只影响标准输出（`text` 为终端摘要、`md` 为 Markdown、`json` 为完整 `diff-result.json` 同构负载），`--out DIR` 始终写出四件套文件。`--null-equal` / `--no-null-equal` 未传时沿用配置或默认值，显式传入则覆盖配置。
 
@@ -303,7 +313,13 @@ steps:
 - [x] 大文件精确流式引擎：分块读取 CSV / TSV / Parquet / DuckDB，临时 DuckDB 排序归并；`engine` 配置与 `--stream/--no-stream`（fuzzy 与 XLSX 保持内存路径，D16）
 - [x] 版本号 `0.2.0`、tag `v0.2.0`、PyPI 与 GitHub Release
 
-**v0.3**：多方对账（A/B/C 交叉）、基线对比（昨天差异 vs 今天差异）、周报自动生成。
+**v0.3.0（开发中）**
+
+- [x] 桌面可视化界面：Tkinter 单窗口工作区（6 张看板卡片与构成比例条、归因结论、差异清单搜索 / 过滤、详情面板与证据 JSON、后台线程对账、导出四件套与打开 HTML 报告；D17–D18）
+- [x] 三平台独立可执行程序：Windows GUI / 控制台双 exe（GUI 子系统无黑框）、Linux x64、macOS arm64 / x86_64 `.app`，含品牌图标、SHA-256 清单与发布附件工作流（D19）
+- [ ] 版本号 `0.3.0`、tag `v0.3.0`、PyPI 与 GitHub Release（D20）
+
+**v0.4**：多方对账（A/B/C 交叉）、基线对比（昨天差异 vs 今天差异）、周报自动生成（原 v0.3 计划顺延）。
 
 ## 许可、贡献与文档
 
@@ -313,6 +329,7 @@ steps:
 - 反馈与脱敏指南：[docs/feedback.md](docs/feedback.md)
 - 发布后运营手册（维护者）：[docs/operations.md](docs/operations.md)
 - 配置说明：[docs/config.md](docs/config.md)
+- 桌面版指南（Windows / Linux / macOS 独立程序）：[docs/desktop.md](docs/desktop.md)
 - 示例一（GMV / 过滤 + 币种）：[examples/gmv-recon/README.md](examples/gmv-recon/README.md)
 - 示例二（订单 / 列名映射 + 粒度）：[examples/orders-recon/README.md](examples/orders-recon/README.md)
 - 合成对账基准：[examples/benchmarks/README.md](examples/benchmarks/README.md)

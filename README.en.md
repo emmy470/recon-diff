@@ -19,6 +19,7 @@
 
 > **Status: v0.2.0 is published on PyPI and GitHub Releases.** The core library and CLI are available: config validation and CSV / TSV / XLSX readers, read-only Parquet and DuckDB table / view readers (`recon-diff[duckdb]`), key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, a streaming exact-key engine for large files (`engine: auto | memory | stream` or `--stream/--no-stream`; fuzzy keys and XLSX stay on the in-memory path), the attribution engine with all 7 rules, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` subcommands with exit codes `0` / `1` / `2`, 2 standalone reconciliation examples, 20 reproducible synthetic benchmarks, and a composite GitHub Action (reconcile + job summary + four-file artifact + PR comment; see the [Roadmap](#roadmap)).
 > Install with `pipx install recon-diff` ([PyPI project page](https://pypi.org/project/recon-diff/)); for Parquet / DuckDB / streaming install `pip install "recon-diff[duckdb]"` (with pipx use `pipx inject recon-diff duckdb`); release records: [GitHub Release v0.2.0](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0).
+> **v0.3.0 in development**: a desktop visual interface and standalone executables for Windows / Linux / macOS (see [docs/desktop.md](docs/desktop.md)); the original v0.3 ideas (multi-party reconciliation, baseline comparison, weekly reports) move to v0.4.
 
 > Two reports differ by 160k, and most of the time the system is not broken — the definitions are.
 > `recon-diff` reads two CSV / Excel exports, aligns rows by key, and checks candidate explanations such as time windows, filter conditions, duplicate keys, currency, and rounding. In 30 seconds you get a report of where the 160k went and why.
@@ -53,6 +54,14 @@ python -m venv .venv
 
 On macOS / Linux, replace the last two lines with `source .venv/bin/activate`, `pip install -e ".[dev]"`, and `recon-diff --version`.
 Fuzzy key matching depends on `rapidfuzz`, which is included in `[dev]`; at runtime install it on demand with `pip install "recon-diff[fuzzy]"`.
+
+### Desktop builds (Windows / Linux / macOS, no Python required)
+
+Prefer not to install Python, or prefer a graphical workflow? Download the standalone build for your platform from [GitHub Releases](https://github.com/emmy470/recon-diff/releases) (Windows x64 `recon-diff-<version>-windows-x86_64-gui.exe`, Linux x64 `-linux-x86_64-gui.tar.gz`, macOS `-macos-arm64-gui.tar.gz` / `-macos-x86_64-gui.tar.gz`) and open it directly — the Windows build uses the GUI subsystem and **never opens a black console window**.
+
+The window is a single workspace: pick the left and right reports plus an optional config file → "开始对账" (Run reconciliation) → inspect the dashboard cards (diff items / added / removed / changed / total delta / explained ratio), the attribution conclusions and the diff list; select a diff row to see metrics, notes, and evidence JSON on the right → export the four report files or open the HTML report. You can also launch the same window from source with `recon-diff gui [--left ...] [--right ...] [--config ...]`; `recon-diff gui --check-runtime` and `--self-test` verify the runtime and the full GUI workflow.
+
+Platform requirements, SHA-256 verification, first-launch notes for Windows SmartScreen / macOS Gatekeeper, and building all three packages from source with `pip install ".[exe]"` plus `python scripts/build-desktop.py` are documented in [docs/desktop.md](docs/desktop.md) (Simplified Chinese).
 
 ## Quick start
 
@@ -98,6 +107,7 @@ All three subcommands are wired to the library: `compare` reconciles and attribu
 | `recon-diff compare` | Read both reports, align by key, diff and attribute | `--left` `--right` `--config` `--key` `--value` `--left-table` `--right-table` `--stream/--no-stream` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--key-mode exact\|fuzzy` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` `--no-explain` |
 | `recon-diff explain` | Re-run attribution on an existing `diff-result.json` with a different config | `--diff-result FILE` `--config FILE` `--format text\|md\|json` `--out DIR` |
 | `recon-diff init` | Generate a `recon-diff.yaml` config template | `--output FILE` (default `recon-diff.yaml`) `--force` |
+| `recon-diff gui` | Open the desktop window (Tkinter single-window workspace) | `--left` `--right` `--config` `--check-runtime` `--self-test` |
 
 `--format` only affects standard output (`text` terminal summary, `md` Markdown, `json` the complete `diff-result.json`-shaped payload), while `--out DIR` always writes the four files. `--null-equal` / `--no-null-equal` keep the config or default when omitted and override it when passed explicitly.
 
@@ -303,7 +313,13 @@ Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation rati
 - [x] Streaming exact-key engine for large files: chunked CSV / TSV / Parquet / DuckDB reads, sorting and merging through a temporary DuckDB database, plus `engine` config and `--stream/--no-stream` (fuzzy keys and XLSX stay in memory, D16)
 - [x] Version `0.2.0`, tag `v0.2.0`, PyPI, and GitHub Release
 
-**v0.3**: multi-party reconciliation (A/B/C cross-check), baseline comparison (yesterday's diff vs today's diff), and automated weekly reports.
+**v0.3.0 (in development)**
+
+- [x] Desktop visual interface: a Tkinter single-window workspace (six dashboard cards with a composition bar, attribution conclusions, searchable / filterable diff list, detail panel with evidence JSON, background reconciliation, four-file export and open HTML report; D17–D18)
+- [x] Standalone executables for three platforms: Windows GUI / console twin executables (GUI subsystem, no console window), Linux x64, macOS arm64 / x86_64 `.app`, with brand icons, SHA-256 manifests, and a release-attachment workflow (D19)
+- [ ] Version `0.3.0`, tag `v0.3.0`, PyPI, and GitHub Release (D20)
+
+**v0.4**: multi-party reconciliation (A/B/C cross-check), baseline comparison (yesterday's diff vs today's diff), and automated weekly reports (deferred from the original v0.3 plan).
 
 ## License, contribution, and docs
 
@@ -313,6 +329,7 @@ Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation rati
 - Feedback and redaction guide: [docs/feedback.md](docs/feedback.md) (Simplified Chinese)
 - Post-release operations handbook (maintainers): [docs/operations.md](docs/operations.md) (Simplified Chinese)
 - Configuration reference: [docs/config.md](docs/config.md) (Simplified Chinese)
+- Desktop guide (Windows / Linux / macOS standalone builds): [docs/desktop.md](docs/desktop.md) (Simplified Chinese)
 - Example 1 (GMV / filter + currency): [examples/gmv-recon/README.md](examples/gmv-recon/README.md) (Simplified Chinese)
 - Example 2 (orders / column mapping + grain): [examples/orders-recon/README.md](examples/orders-recon/README.md) (Simplified Chinese)
 - Synthetic benchmarks: [examples/benchmarks/README.md](examples/benchmarks/README.md) (Simplified Chinese)
