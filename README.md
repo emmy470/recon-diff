@@ -19,6 +19,7 @@
 
 > **开发状态：v0.3.0 已发布（PyPI 与 GitHub Release）。** 核心库、命令行与桌面图形界面可用：配置校验与 CSV / TSV / XLSX 读取、Parquet 与 DuckDB 表 / 视图只读读取（`recon-diff[duckdb]`）、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、大文件精确流式引擎（`engine: auto | memory | stream` 或 `--stream/--no-stream`；fuzzy 与 XLSX 仍走内存路径）、归因引擎与全部 7 条规则、四格式报告层（终端摘要、Markdown、单文件 HTML、Excel 差异工作簿与 `diff-result.json`）、`compare` / `explain` / `init` / `gui` 子命令与退出码 `0` / `1` / `2`、Tkinter 桌面工作区与 Windows / Linux / macOS 独立可执行程序（无需安装 Python、Windows 无黑框控制台）、2 组独立对账示例、20 组可复算的合成基准，以及复合型 GitHub Action（对账 + Job Summary + 四件套 artifact + PR 评论，逐项见[路线图](#路线图)）。
 > 安装：`pipx install recon-diff`（[PyPI 项目页](https://pypi.org/project/recon-diff/)）；需要 Parquet / DuckDB / 流式能力时安装 `pip install "recon-diff[duckdb]"`（pipx 可用 `pipx inject recon-diff duckdb`）；桌面版见 [docs/desktop.md](docs/desktop.md)；发布记录见 [GitHub Release v0.3.0](https://github.com/emmy470/recon-diff/releases/tag/v0.3.0)。
+> **v0.4 开发中（待发布）**：新增 `recon-diff multi` 多方对账（A/B/C 交叉核对、两两差异矩阵与逐主键一致性问题清单），详见 [docs/workflows.md](docs/workflows.md)。
 
 > 两张报表差 16 万，多数时候不是系统坏了，而是口径不同。
 > `recon-diff` 读两份 CSV / Excel，按主键对齐差异行，自动比对时间窗口、过滤条件、去重键、币种、舍入这些候选归因，30 秒给出一份「差异在哪 16 万、因为什么」的报告。
@@ -106,11 +107,14 @@ recon-diff explain --diff-result out/gmv-recon/diff-result.json --format md
 | `recon-diff compare` | 读取左右两份报表，按主键对齐、比较差异并归因 | `--left` `--right` `--config` `--key` `--value` `--left-table` `--right-table` `--stream/--no-stream` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--key-mode exact\|fuzzy` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` `--no-explain` |
 | `recon-diff explain` | 对已有 `diff-result.json` 重新归因（可换配置） | `--diff-result FILE` `--config FILE` `--format text\|md\|json` `--out DIR` |
 | `recon-diff init` | 生成 `recon-diff.yaml` 配置模板 | `--output FILE`（默认 `recon-diff.yaml`）`--force` |
+| `recon-diff multi` | A/B/C 等多方报表按主键交叉核对，输出两两差异矩阵与按主键一致性结论 | `--input NAME=PATH`（可重复）`--key` `--value` `--table NAME=TABLE` `--sheet NAME=SHEET` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` |
 | `recon-diff gui` | 打开桌面图形界面（Tkinter 单窗口工作区） | `--left` `--right` `--config` `--check-runtime` `--self-test` |
 
 `--format` 只影响标准输出（`text` 为终端摘要、`md` 为 Markdown、`json` 为完整 `diff-result.json` 同构负载），`--out DIR` 始终写出四件套文件。`--null-equal` / `--no-null-equal` 未传时沿用配置或默认值，显式传入则覆盖配置。
 
 v0.2 起 `compare` 还支持 `--stream` / `--no-stream`（覆盖配置 `engine`）与 `--left-table` / `--right-table`（指定 `.duckdb` / `.ddb` 中的表或视图）。`engine: auto` 在 exact 主键、两侧均为可流式格式、两文件合计大小 ≥ 32 MiB 且已安装 `duckdb` 时自动启用流式，否则使用内存引擎；流式仅支持 exact 主键，fuzzy 与 XLSX 请使用内存引擎。
+
+v0.4 新增 `multi`（待发布）：用 `--input NAME=PATH` 传入 2 方及以上报表，按统一主键输出两两差异矩阵与「完全一致 / 部分缺失 / 值冲突」问题清单；`--out DIR` 写出 `multi-report.md` / `multi-report.html` / `multi-result.json`。完整用法、口径与退出码见 [docs/workflows.md](docs/workflows.md)。
 
 ## 归因规则
 
@@ -318,7 +322,11 @@ steps:
 - [x] 三平台独立可执行程序：Windows GUI / 控制台双 exe（GUI 子系统无黑框）、Linux x64、macOS arm64 / x86_64 `.app`，含品牌图标、SHA-256 清单与发布附件工作流（D19）
 - [x] 版本号 `0.3.0`、tag `v0.3.0`、PyPI 与 GitHub Release，同步上传三平台桌面产物与 `SHA256SUMS.txt`（D20）
 
-**v0.4**：多方对账（A/B/C 交叉）、基线对比（昨天差异 vs 今天差异）、周报自动生成（原 v0.3 计划顺延）。
+**v0.4（开发中，待发布）**
+
+- [x] D21 多方对账：`recon-diff multi` 支持 A/B/C 等多方交叉核对、两两差异矩阵与按主键一致性清单（`multi-report.md` / `multi-report.html` / `multi-result.json`）
+- [ ] 基线对比（昨天差异 vs 今天差异）
+- [ ] 周报自动生成
 
 ## 许可、贡献与文档
 
@@ -329,6 +337,7 @@ steps:
 - 发布后运营手册（维护者）：[docs/operations.md](docs/operations.md)
 - 配置说明：[docs/config.md](docs/config.md)
 - 桌面版指南（Windows / Linux / macOS 独立程序）：[docs/desktop.md](docs/desktop.md)
+- v0.4 工作流指南（多方对账 / 基线对比 / 周报）：[docs/workflows.md](docs/workflows.md)（[English](docs/workflows.en.md)）
 - 示例一（GMV / 过滤 + 币种）：[examples/gmv-recon/README.md](examples/gmv-recon/README.md)
 - 示例二（订单 / 列名映射 + 粒度）：[examples/orders-recon/README.md](examples/orders-recon/README.md)
 - 合成对账基准：[examples/benchmarks/README.md](examples/benchmarks/README.md)

@@ -1,4 +1,4 @@
-"""recon-diff 命令行入口：compare / explain / init。"""
+"""recon-diff 命令行入口：compare / explain / init / multi / gui。"""
 
 from __future__ import annotations
 
@@ -17,8 +17,16 @@ from recon_diff.compare import run_compare
 from recon_diff.config import apply_config_to_context, load_config, resolve_compare_options
 from recon_diff.errors import ConfigError, ReconError
 from recon_diff.explain import explain_diff, explain_run
-from recon_diff.io.writers import build_result_payload, load_diff_result_json, write_reports
+from recon_diff.io.writers import (
+    build_multi_payload,
+    build_result_payload,
+    load_diff_result_json,
+    write_multi_reports,
+    write_reports,
+)
+from recon_diff.multi import MultiResult, parse_multi_inputs, run_multi
 from recon_diff.report import ReportView, build_report, render_console, render_markdown
+from recon_diff.report.multi import render_multi_console, render_multi_markdown
 
 app = typer.Typer(
     name="recon-diff",
@@ -105,6 +113,17 @@ def _announce_outputs(out_dir: Path) -> None:
         f"已写出报告：{out_dir}（report.md / report.html / diff.xlsx / diff-result.json）",
         err=True,
     )
+
+
+def _emit_multi(result: MultiResult, fmt: str) -> None:
+    """按 --format 把多方对账结果输出到标准输出（text / md / json）。"""
+    if fmt == "text":
+        render_multi_console(result, console=_out_console())
+    elif fmt == "md":
+        typer.echo(render_multi_markdown(result), nl=False)
+    else:
+        payload = build_multi_payload(result)
+        typer.echo(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
 
 
 def _read_template() -> str:
@@ -310,6 +329,98 @@ def init(
         _fail(exc)
     except OSError as exc:
         _fail(ReconError(f"文件读写失败: {exc}"))
+
+
+@app.command()
+def multi(
+    inputs: Annotated[
+        list[str],
+        typer.Option("--input", help="参与方输入，格式 NAME=PATH（可重复，至少 2 个）。"),
+    ],
+    key: Annotated[str, typer.Option("--key", help="主键列，多个用逗号分隔。")],
+    value: Annotated[
+        str | None,
+        typer.Option(
+            "--value",
+            help="比对的值列，多个用逗号分隔；不传则自动取所有参与方同名公共列（排除主键列）。",
+        ),
+    ] = None,
+    tables: Annotated[
+        list[str] | None,
+        typer.Option("--table", help="DuckDB 表或视图名，格式 NAME=TABLE（可重复）。"),
+    ] = None,
+    sheets: Annotated[
+        list[str] | None,
+        typer.Option("--sheet", help="XLSX 工作表名或索引，格式 NAME=SHEET（可重复）。"),
+    ] = None,
+    abs_tolerance: Annotated[
+        float, typer.Option("--abs-tolerance", help="绝对容差，例如 0.01。")
+    ] = 0.01,
+    rel_tolerance: Annotated[
+        float, typer.Option("--rel-tolerance", help="相对容差，例如 0.001。")
+    ] = 0.0,
+    null_equal: Annotated[
+        bool,
+        typer.Option(
+            "--null-equal/--no-null-equal",
+            help="各方均为空值时视为相等。",
+        ),
+    ] = False,
+    trim: Annotated[bool, typer.Option("--trim", help="主键归一化：去除首尾空白。")] = False,
+    ignore_case: Annotated[
+        bool, typer.Option("--ignore-case", help="主键归一化：忽略大小写。")
+    ] = False,
+    normalize_width: Annotated[
+        bool, typer.Option("--normalize-width", help="主键归一化：全角转半角。")
+    ] = False,
+    fmt: Annotated[str, typer.Option("--format", help="标准输出格式：text / md / json。")] = "text",
+    out: Annotated[
+        Path | None,
+        typer.Option(
+            "--out",
+            help="输出目录：写出 multi-report.md / multi-report.html / multi-result.json。",
+        ),
+    ] = None,
+) -> None:
+    """多方对账：2 方及以上报表按主键交叉核对，输出两两差异与逐主键一致性问题。"""
+    exit_code = 0
+    try:
+        fmt_value = _normalize_format(fmt)
+        parsed_inputs = parse_multi_inputs(inputs, tables=tables or [], sheets=sheets or [])
+        key_columns = _split_columns(key, option="--key")
+        value_columns = _split_columns(value, option="--value") if value is not None else None
+        normalize_add = [
+            name
+            for name, enabled in (
+                ("trim", trim),
+                ("case", ignore_case),
+                ("width", normalize_width),
+            )
+            if enabled
+        ]
+        result = run_multi(
+            parsed_inputs,
+            key_columns=key_columns,
+            value_columns=value_columns,
+            abs_tolerance=abs_tolerance,
+            rel_tolerance=rel_tolerance,
+            null_equal=null_equal,
+            normalize=normalize_add,
+        )
+        if out is not None:
+            write_multi_reports(out, result)
+            typer.echo(
+                f"已写出多方对账报告：{out}（multi-report.md / multi-report.html / "
+                "multi-result.json）",
+                err=True,
+            )
+        _emit_multi(result, fmt_value)
+        exit_code = 1 if result.has_differences else 0
+    except ReconError as exc:
+        _fail(exc)
+    except OSError as exc:
+        _fail(ReconError(f"文件读写失败: {exc}"))
+    raise typer.Exit(code=exit_code)
 
 
 @app.command()

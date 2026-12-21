@@ -14,7 +14,7 @@ from recon_diff.report.common import (
     text_value,
 )
 
-_CSS = """
+REPORT_CSS = """
 :root {
   --ink: #1f2933;
   --muted: #5b6b7c;
@@ -188,7 +188,7 @@ def render_html(view: ReportView) -> str:
     parts.append('<meta charset="utf-8">')
     parts.append('<meta name="viewport" content="width=device-width, initial-scale=1">')
     parts.append(f"<title>对账报告：{_esc(result.left_name)} ↔ {_esc(result.right_name)}</title>")
-    parts.append(f"<style>\n{_CSS}\n</style>")
+    parts.append(f"<style>\n{REPORT_CSS}\n</style>")
     parts.append("</head>")
     parts.append("<body>")
     parts.append('<main class="report">')

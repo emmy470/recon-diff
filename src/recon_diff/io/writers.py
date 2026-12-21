@@ -10,7 +10,15 @@ from typing import Any
 from recon_diff import __version__
 from recon_diff.errors import DiffResultError, ReconError
 from recon_diff.models import AttributionResult, DiffResult, ExplainContext
-from recon_diff.report import ReportView, render_html, render_markdown, write_excel
+from recon_diff.multi import MultiResult
+from recon_diff.report import (
+    ReportView,
+    render_html,
+    render_markdown,
+    render_multi_html,
+    render_multi_markdown,
+    write_excel,
+)
 
 SCHEMA_VERSION = 1
 
@@ -19,6 +27,14 @@ REPORT_HTML = "report.html"
 REPORT_EXCEL = "diff.xlsx"
 DIFF_RESULT_JSON = "diff-result.json"
 REPORT_FILENAMES: tuple[str, ...] = (REPORT_MARKDOWN, REPORT_HTML, REPORT_EXCEL, DIFF_RESULT_JSON)
+MULTI_REPORT_MARKDOWN = "multi-report.md"
+MULTI_REPORT_HTML = "multi-report.html"
+MULTI_RESULT_JSON = "multi-result.json"
+MULTI_REPORT_FILENAMES: tuple[str, ...] = (
+    MULTI_REPORT_MARKDOWN,
+    MULTI_REPORT_HTML,
+    MULTI_RESULT_JSON,
+)
 
 
 @dataclass(frozen=True)
@@ -29,6 +45,16 @@ class ReportFiles:
     markdown: Path
     html: Path
     excel: Path
+    json: Path
+
+
+@dataclass(frozen=True)
+class MultiReportFiles:
+    """一次多方对账报告写出的产物路径。"""
+
+    out_dir: Path
+    markdown: Path
+    html: Path
     json: Path
 
 
@@ -70,6 +96,16 @@ def build_result_payload(
     }
 
 
+def build_multi_payload(result: MultiResult) -> dict[str, Any]:
+    """构造 multi-result.json 的完整 JSON 结构。"""
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "tool": "recon-diff",
+        "tool_version": __version__,
+        "multi_result": result.to_dict(),
+    }
+
+
 def _write_text(path: Path, text: str) -> Path:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -88,6 +124,13 @@ def write_diff_result_json(
 ) -> Path:
     """写出 diff-result.json（UTF-8、两空格缩进、末尾换行）。"""
     payload = build_result_payload(result, context, attribution)
+    text = json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n"
+    return _write_text(Path(path), text)
+
+
+def write_multi_result_json(path: str | Path, result: MultiResult) -> Path:
+    """写出 multi-result.json（UTF-8、两空格缩进、末尾换行）。"""
+    payload = build_multi_payload(result)
     text = json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n"
     return _write_text(Path(path), text)
 
@@ -195,18 +238,45 @@ def write_reports(out_dir: str | Path, view: ReportView) -> ReportFiles:
     return files
 
 
+def write_multi_reports(out_dir: str | Path, result: MultiResult) -> MultiReportFiles:
+    """把多方对账结果写成 multi-report.md / multi-report.html / multi-result.json。"""
+    directory = Path(out_dir)
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ReconError(f"无法创建输出目录: {exc}", path=str(directory)) from exc
+    files = MultiReportFiles(
+        out_dir=directory,
+        markdown=directory / MULTI_REPORT_MARKDOWN,
+        html=directory / MULTI_REPORT_HTML,
+        json=directory / MULTI_RESULT_JSON,
+    )
+    _write_text(files.markdown, render_multi_markdown(result))
+    _write_text(files.html, render_multi_html(result))
+    write_multi_result_json(files.json, result)
+    return files
+
+
 __all__ = [
     "DIFF_RESULT_JSON",
+    "MULTI_REPORT_FILENAMES",
+    "MULTI_REPORT_HTML",
+    "MULTI_REPORT_MARKDOWN",
+    "MULTI_RESULT_JSON",
     "REPORT_EXCEL",
     "REPORT_FILENAMES",
     "REPORT_HTML",
     "REPORT_MARKDOWN",
     "SCHEMA_VERSION",
+    "MultiReportFiles",
     "ReportFiles",
     "StoredDiffResult",
+    "build_multi_payload",
     "build_result_payload",
     "context_from_result",
     "load_diff_result_json",
+    "write_multi_reports",
+    "write_multi_result_json",
     "write_diff_result_json",
     "write_reports",
 ]
