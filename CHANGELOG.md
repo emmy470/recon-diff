@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-21
+
 ### Added
 
 - D17 桌面可视化数据模型：新增 `src/recon_diff/gui_dashboard.py`（看板 6 张卡片的数值与配色：
@@ -42,6 +44,20 @@
   命令与路线图（原 v0.3 多方对账 / 基线对比 / 周报顺延至 v0.4）；新增
   `tests/test_desktop_packaging.py`（图标资产、spec 与入口脚本、构建脚本宿主映射与 PE 解析、
   两个工作流的 YAML 契约、打包元数据与桌面文档）。
+- v0.3.0 发布：2026-12-21 通过 PyPI Trusted Publishing 发布 `recon-diff 0.3.0`
+  （`recon_diff-0.3.0-py3-none-any.whl` / `recon_diff-0.3.0.tar.gz`，附 publish attestation），
+  GitHub Release `v0.3.0` 同步上传发行文件、Windows / Linux / macOS 独立可执行程序与
+  `SHA256SUMS.txt`。
+
+### Changed
+
+- 版本号升为 `0.3.0`：`pyproject.toml`、`src/recon_diff/__init__.py` 与发布契约测试同步；中英文 README
+  更新为 v0.3.0 已发布（发布徽章 / Release 链接、桌面版下载入口、`recon-diff gui` 命令、Action 示例
+  `@v0.3.0`，路线图勾选 v0.3.0 发布；原 v0.3 计划的多方对账 / 基线对比 / 周报顺延至 v0.4）。
+- 同步发布状态文档：`docs/faq.md` / `docs/faq.en.md` 当前版本改为 `0.3.0` 并提及桌面版；
+  `docs/github-action.md` 示例与说明更新为 `v0.3.0`；`docs/feedback.md`、`docs/operations.md` 更新为
+  v0.3.0 基线；`.github/SECURITY.md` 支持版本改为 `0.3.x`；Issue 表单版本占位与 `publish.yml`
+  示例标签同步为 `0.3.0`。
 
 ## [0.2.0] - 2026-12-21
 
@@ -145,6 +161,7 @@
   Trusted Publishing 发布 `recon-diff 0.1.0`（`recon_diff-0.1.0-py3-none-any.whl` /
   `recon_diff-0.1.0.tar.gz`，附 publish attestation），干净环境 `pipx install recon-diff==0.1.0` 验收通过。
 
-[Unreleased]: https://github.com/emmy470/recon-diff/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/emmy470/recon-diff/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/emmy470/recon-diff/releases/tag/v0.3.0
 [0.2.0]: https://github.com/emmy470/recon-diff/releases/tag/v0.2.0
 [0.1.0]: https://github.com/emmy470/recon-diff/releases/tag/v0.1.0

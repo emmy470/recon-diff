@@ -4,7 +4,8 @@
 
 | Version | Supported |
 | --- | --- |
-| 0.2.x | Yes (current release) |
+| 0.3.x | Yes (current release) |
+| 0.2.x | No (superseded; upgrade to 0.3.x) |
 
 ## Reporting a vulnerability
 
@@ -20,6 +21,9 @@ minimal synthetic reproduction, and the expected versus actual impact.
 
 - The core CLI is offline: `compare`, `explain`, and `init` only read and write
   the files explicitly passed on the command line and make no network requests.
+- The desktop GUI and the Windows / Linux / macOS standalone executables are
+  offline as well: they only read and write files the user selects and make no
+  network requests or telemetry calls.
 - The composite GitHub Action writes a job summary, uploads artifacts, and,
   when `comment: true`, sends the generated Markdown report body to the current
   repository's pull request comment API. Reports, artifacts, and comments are

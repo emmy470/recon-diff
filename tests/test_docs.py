@@ -153,7 +153,7 @@ def test_bilingual_faqs_have_matching_question_count_and_rules() -> None:
         "fail_on: never",
         "has_differences",
         "metriccontract",
-        "0.2.0",
+        "0.3.0",
     ):
         assert term in zh
         assert term in en
@@ -289,7 +289,7 @@ def test_issue_template_config_and_security_policy() -> None:
 
     security = _read(".github/SECURITY.md")
     assert "security/advisories/new" in security
-    assert "0.2.x" in security
+    assert "0.3.x" in security
 
 
 def test_feedback_and_operations_docs_stay_honest_about_external_cases() -> None:
@@ -324,6 +324,22 @@ def test_changelog_020_documents_d15_d16() -> None:
     assert "[fuzzy,duckdb]" in unreleased
 
 
+def test_changelog_030_documents_d17_to_d19() -> None:
+    changelog = _read("CHANGELOG.md")
+    released = changelog.split("## [0.3.0]", 1)[1].split("## [0.2.0]", 1)[0]
+    for term in (
+        "D17",
+        "D18",
+        "D19",
+        "src/recon_diff/gui.py",
+        "src/recon_diff/desktop.py",
+        "docs/desktop.md",
+        "tests/test_desktop_packaging.py",
+        "SHA256SUMS.txt",
+    ):
+        assert term in released
+
+
 def test_v02_docs_describe_engine_and_duckdb_boundaries() -> None:
     for path in (
         "README.md",
@@ -350,5 +366,5 @@ def test_v02_docs_describe_engine_and_duckdb_boundaries() -> None:
 
     zh = _read("README.md")
     en = _read("README.en.md")
-    assert "v0.2.0 已发布" in zh
-    assert "v0.2.0 is published" in en
+    assert "v0.3.0 已发布" in zh
+    assert "v0.3.0 is published" in en
