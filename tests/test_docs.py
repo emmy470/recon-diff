@@ -155,7 +155,7 @@ def test_bilingual_faqs_have_matching_question_count_and_rules() -> None:
         "fail_on: never",
         "has_differences",
         "metriccontract",
-        "0.3.0",
+        "0.4.0",
     ):
         assert term in zh
         assert term in en
@@ -291,7 +291,7 @@ def test_issue_template_config_and_security_policy() -> None:
 
     security = _read(".github/SECURITY.md")
     assert "security/advisories/new" in security
-    assert "0.3.x" in security
+    assert "0.4.x" in security
 
 
 def test_feedback_and_operations_docs_stay_honest_about_external_cases() -> None:
@@ -342,6 +342,25 @@ def test_changelog_030_documents_d17_to_d19() -> None:
         assert term in released
 
 
+def test_changelog_040_documents_d21_to_d23() -> None:
+    changelog = _read("CHANGELOG.md")
+    released = changelog.split("## [0.4.0]", 1)[1].split("## [0.3.0]", 1)[0]
+    for term in (
+        "D21",
+        "D22",
+        "D23",
+        "src/recon_diff/multi.py",
+        "src/recon_diff/baseline.py",
+        "src/recon_diff/weekly.py",
+        "docs/workflows.md",
+        "tests/test_multi.py",
+        "tests/test_baseline.py",
+        "tests/test_weekly.py",
+        "SHA256SUMS.txt",
+    ):
+        assert term in released
+
+
 def test_v02_docs_describe_engine_and_duckdb_boundaries() -> None:
     for path in (
         "README.md",
@@ -368,5 +387,8 @@ def test_v02_docs_describe_engine_and_duckdb_boundaries() -> None:
 
     zh = _read("README.md")
     en = _read("README.en.md")
-    assert "v0.3.0 已发布" in zh
-    assert "v0.3.0 is published" in en
+    assert "v0.4.0 已发布" in zh
+    assert "v0.4.0 is published" in en
+    for text in (zh, en):
+        assert "docs/workflows.md" in text
+        assert "docs/workflows.en.md" in text

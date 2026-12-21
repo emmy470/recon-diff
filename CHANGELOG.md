@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-21
+
 ### Added
 
 - D21 多方对账：新增 `src/recon_diff/multi.py`（`parse_multi_inputs` / `run_multi`，2 方及以上
@@ -32,6 +34,20 @@
   2 = 输入或口径错误）；`io/writers.py` 新增 `write_weekly_reports`（写出 `weekly-report.md` /
   `weekly-report.html` / `weekly-result.json`）；`docs/workflows.md` / `docs/workflows.en.md`
   增补周报章节；新增 `tests/test_weekly.py`。
+- v0.4.0 发布：2026-12-21 通过 PyPI Trusted Publishing 发布 `recon-diff 0.4.0`
+  （`recon_diff-0.4.0-py3-none-any.whl` / `recon_diff-0.4.0.tar.gz`，附 publish attestation），
+  GitHub Release `v0.4.0` 同步上传发行文件、Windows / Linux / macOS 独立可执行程序与
+  `SHA256SUMS.txt`。
+
+### Changed
+
+- 版本号升为 `0.4.0`：`pyproject.toml`、`src/recon_diff/__init__.py` 与发布契约测试同步；中英文 README
+  更新为 v0.4.0 已发布（发布徽章 / Release 链接、`multi` / `baseline` / `weekly` 命令与
+  `docs/workflows.md` 入口、Action 示例 `@v0.4.0`，路线图勾选 v0.4.0 发布）。
+- 同步发布状态文档：`docs/faq.md` / `docs/faq.en.md` 当前版本改为 `0.4.0` 并补充多方对账 / 基线对比 /
+  周报入口；`docs/github-action.md` 示例与说明更新为 `v0.4.0`；`docs/feedback.md`、
+  `docs/operations.md` 更新为 v0.4.0 基线；`.github/SECURITY.md` 支持版本改为 `0.4.x`；Issue 表单版本
+  占位与 `publish.yml` / `attach-desktop-release.yml` 示例标签同步为 `0.4.0`。
 
 ## [0.3.0] - 2026-12-21
 
@@ -189,7 +205,8 @@
   Trusted Publishing 发布 `recon-diff 0.1.0`（`recon_diff-0.1.0-py3-none-any.whl` /
   `recon_diff-0.1.0.tar.gz`，附 publish attestation），干净环境 `pipx install recon-diff==0.1.0` 验收通过。
 
-[Unreleased]: https://github.com/emmy470/recon-diff/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/emmy470/recon-diff/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/emmy470/recon-diff/releases/tag/v0.4.0
 [0.3.0]: https://github.com/emmy470/recon-diff/releases/tag/v0.3.0
 [0.2.0]: https://github.com/emmy470/recon-diff/releases/tag/v0.2.0
 [0.1.0]: https://github.com/emmy470/recon-diff/releases/tag/v0.1.0
