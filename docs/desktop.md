@@ -4,21 +4,21 @@
 
 ## 下载与校验
 
-从 [GitHub Releases](https://github.com/emmy470/recon-diff/releases) 下载对应平台的文件（以下以 `0.3.0` 为例，实际文件名随版本号变化）：
+从 [GitHub Releases](https://github.com/emmy470/recon-diff/releases) 下载对应平台的文件（以下以 `0.4.0` 为例，实际文件名随版本号变化）：
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| Windows 10 / 11 x64 | `recon-diff-0.3.0-windows-x86_64-gui.exe` | 双击打开图形界面，不弹控制台黑框 |
-| Windows 10 / 11 x64（命令行） | `recon-diff-0.3.0-windows-x86_64.exe` | 同一 Release 附带的控制台版，供批处理 / CI 使用 |
-| Linux x64 | `recon-diff-0.3.0-linux-x86_64-gui.tar.gz` | 解压得到可执行文件，需系统提供 Tk 运行库 |
-| macOS Apple Silicon | `recon-diff-0.3.0-macos-arm64-gui.tar.gz` | 解压得到 `recon-diff.app` |
-| macOS Intel | `recon-diff-0.3.0-macos-x86_64-gui.tar.gz` | 解压得到 `recon-diff.app` |
+| Windows 10 / 11 x64 | `recon-diff-0.4.0-windows-x86_64-gui.exe` | 双击打开图形界面，不弹控制台黑框 |
+| Windows 10 / 11 x64（命令行） | `recon-diff-0.4.0-windows-x86_64.exe` | 同一 Release 附带的控制台版，供批处理 / CI 使用 |
+| Linux x64 | `recon-diff-0.4.0-linux-x86_64-gui.tar.gz` | 解压得到可执行文件，需系统提供 Tk 运行库 |
+| macOS Apple Silicon | `recon-diff-0.4.0-macos-arm64-gui.tar.gz` | 解压得到 `recon-diff.app` |
+| macOS Intel | `recon-diff-0.4.0-macos-x86_64-gui.tar.gz` | 解压得到 `recon-diff.app` |
 
 同一 Release 附件还包含 `SHA256SUMS.txt`（汇总所有桌面产物的 SHA-256）。下载后建议校验：
 
 ```powershell
 # Windows PowerShell
-Get-FileHash .\recon-diff-0.3.0-windows-x86_64-gui.exe -Algorithm SHA256
+Get-FileHash .\recon-diff-0.4.0-windows-x86_64-gui.exe -Algorithm SHA256
 ```
 
 ```shell
@@ -31,7 +31,7 @@ shasum -a 256 -c --ignore-missing SHA256SUMS.txt
 
 ## 使用方法
 
-1. 双击 `recon-diff-0.3.0-windows-x86_64-gui.exe`（Windows）或 `recon-diff.app`（macOS）；Linux 解压后在终端执行一次 `./recon-diff-0.3.0-linux-x86_64-gui`（或创建桌面快捷方式）。
+1. 双击 `recon-diff-0.4.0-windows-x86_64-gui.exe`（Windows）或 `recon-diff.app`（macOS）；Linux 解压后在终端执行一次 `./recon-diff-0.4.0-linux-x86_64-gui`（或创建桌面快捷方式）。
 2. 在窗口顶部选择或填写左侧报表、右侧报表、配置文件（可选）、主键列与值列、容差、主键模式与引擎。CSV / TSV / XLSX 直接可选；Parquet 与 `.duckdb` / `.ddb` 也可选，数据库需填写表名或视图名。
 3. 点击「开始对账」（快捷键 `F5` 或 `Ctrl+Enter`）。完成后看板展示 6 张卡片：差异合计 / 新增 / 缺失 / 变更 / 总差额 / 解释率，并给出差异行构成比例条。
 4. 在「归因结论」标签页查看按解释金额排序的候选归因与残差；在「差异清单」标签页搜索、按类型过滤，选中任意一行可在右侧详情面板查看指标块、说明与证据 JSON。
@@ -68,7 +68,7 @@ recon-diff gui --left examples/gmv-recon/left.csv --right examples/gmv-recon/rig
 ### Linux
 
 - 仅提供 x86_64 版本，需要系统提供 Tk 8.6 运行库：Debian / Ubuntu 执行 `sudo apt-get install -y libtk8.6`，Fedora / RHEL 执行 `sudo dnf install -y tk`。
-- 无显示环境（服务器 / CI）可用 `xvfb-run -a ./recon-diff-0.3.0-linux-x86_64-gui --self-test` 做冒烟验证。
+- 无显示环境（服务器 / CI）可用 `xvfb-run -a ./recon-diff-0.4.0-linux-x86_64-gui --self-test` 做冒烟验证。
 
 ### 通用
 

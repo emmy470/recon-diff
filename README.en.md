@@ -13,13 +13,13 @@
 
 [![CI](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml?query=branch%3Amain)
 [![PyPI](https://img.shields.io/pypi/v/recon-diff.svg)](https://pypi.org/project/recon-diff/)
-[![Release](https://img.shields.io/github/v/release/emmy470/recon-diff)](https://github.com/emmy470/recon-diff/releases/tag/v0.3.0)
+[![Release](https://img.shields.io/github/v/release/emmy470/recon-diff)](https://github.com/emmy470/recon-diff/releases/tag/v0.4.0)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
-> **Status: v0.3.0 is published on PyPI and GitHub Releases.** The core library, CLI, and desktop GUI are available: config validation and CSV / TSV / XLSX readers, read-only Parquet and DuckDB table / view readers (`recon-diff[duckdb]`), key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, a streaming exact-key engine for large files (`engine: auto | memory | stream` or `--stream/--no-stream`; fuzzy keys and XLSX stay on the in-memory path), the attribution engine with all 7 rules, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` / `gui` subcommands with exit codes `0` / `1` / `2`, a Tkinter desktop workspace and standalone executables for Windows / Linux / macOS (no Python required, no console window on Windows), 2 standalone reconciliation examples, 20 reproducible synthetic benchmarks, and a composite GitHub Action (reconcile + job summary + four-file artifact + PR comment; see the [Roadmap](#roadmap)).
-> Install with `pipx install recon-diff` ([PyPI project page](https://pypi.org/project/recon-diff/)); for Parquet / DuckDB / streaming install `pip install "recon-diff[duckdb]"` (with pipx use `pipx inject recon-diff duckdb`); desktop builds: [docs/desktop.md](docs/desktop.md); release records: [GitHub Release v0.3.0](https://github.com/emmy470/recon-diff/releases/tag/v0.3.0).
-> **v0.4 in development (not yet released)**: adds `recon-diff multi` for cross-checking A/B/C reports with a pairwise difference matrix and per-key consistency issues, `recon-diff baseline` for comparing yesterday's and today's diffs into new / resolved / persistent items, and `recon-diff weekly` for aggregating multiple snapshots into a weekly report with adjacent-period changes, recurring items, and rule totals; see [docs/workflows.en.md](docs/workflows.en.md).
+> **Status: v0.4.0 is published on PyPI and GitHub Releases.** The core library, CLI, desktop GUI, and periodic reconciliation are available: config validation and CSV / TSV / XLSX readers, read-only Parquet and DuckDB table / view readers (`recon-diff[duckdb]`), key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, a streaming exact-key engine for large files (`engine: auto | memory | stream` or `--stream/--no-stream`; fuzzy keys and XLSX stay on the in-memory path), the attribution engine with all 7 rules, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` / `multi` / `baseline` / `weekly` / `gui` subcommands with exit codes `0` / `1` / `2`, multi-party reconciliation / baseline comparison / weekly reports, a Tkinter desktop workspace and standalone executables for Windows / Linux / macOS (no Python required, no console window on Windows), 2 standalone reconciliation examples, 20 reproducible synthetic benchmarks, and a composite GitHub Action (reconcile + job summary + four-file artifact + PR comment; see the [Roadmap](#roadmap)).
+> Install with `pipx install recon-diff` ([PyPI project page](https://pypi.org/project/recon-diff/)); for Parquet / DuckDB / streaming install `pip install "recon-diff[duckdb]"` (with pipx use `pipx inject recon-diff duckdb`); desktop builds: [docs/desktop.md](docs/desktop.md); multi-party / baseline / weekly workflows: [docs/workflows.en.md](docs/workflows.en.md); release records: [GitHub Release v0.4.0](https://github.com/emmy470/recon-diff/releases/tag/v0.4.0).
+> **New in v0.4.0**: `recon-diff multi` (A/B/C cross-check, pairwise difference matrix, and per-key consistency issues), `recon-diff baseline` (new / resolved / persistent items and rule contribution changes between two diff snapshots), and `recon-diff weekly` (adjacent-period changes, recurring items, and rule totals across multiple snapshots); see [docs/workflows.en.md](docs/workflows.en.md).
 
 > Two reports differ by 160k, and most of the time the system is not broken — the definitions are.
 > `recon-diff` reads two CSV / Excel exports, aligns rows by key, and checks candidate explanations such as time windows, filter conditions, duplicate keys, currency, and rounding. In 30 seconds you get a report of where the 160k went and why.
@@ -116,7 +116,7 @@ All three subcommands are wired to the library: `compare` reconciles and attribu
 
 Since v0.2, `compare` also supports `--stream` / `--no-stream` (overriding `engine`) and `--left-table` / `--right-table` (selecting a table or view in `.duckdb` / `.ddb`). With `engine: auto`, exact keys, streamable formats on both sides, a combined file size of at least 32 MiB, and an importable `duckdb` select streaming automatically; otherwise the in-memory engine is used. Streaming supports exact keys only, so use the in-memory engine for fuzzy keys and XLSX.
 
-v0.4 adds `multi`, `baseline`, and `weekly` (not yet released): `multi` accepts two or more reports via `--input NAME=PATH` and produces a pairwise difference matrix plus an "agree / missing / conflict" issue list; `baseline` compares two `diff-result.json` snapshots via `--previous` / `--current` using stable item identities and reports new / resolved / persistent differences plus rule contribution changes (exit 0 = no new differences, 1 = new differences); `weekly` aggregates two or more `diff-result.json` snapshots via repeatable `--input LABEL=PATH` or `--dir DIR`, reporting adjacent-period new / resolved / persistent changes, latest new items, recurring keys, and attribution rule totals (exit 0 = no new differences during the period, 1 = new differences appeared during the period). `--out DIR` writes `multi-report.*` / `multi-result.json`, `baseline-report.*` / `baseline-result.json`, or `weekly-report.*` / `weekly-result.json`. See [docs/workflows.en.md](docs/workflows.en.md) for usage, definitions, and exit codes.
+v0.4 adds `multi`, `baseline`, and `weekly`: `multi` accepts two or more reports via `--input NAME=PATH` and produces a pairwise difference matrix plus an "agree / missing / conflict" issue list; `baseline` compares two `diff-result.json` snapshots via `--previous` / `--current` using stable item identities and reports new / resolved / persistent differences plus rule contribution changes (exit 0 = no new differences, 1 = new differences); `weekly` aggregates two or more `diff-result.json` snapshots via repeatable `--input LABEL=PATH` or `--dir DIR`, reporting adjacent-period new / resolved / persistent changes, latest new items, recurring keys, and attribution rule totals (exit 0 = no new differences during the period, 1 = new differences appeared during the period). `--out DIR` writes `multi-report.*` / `multi-result.json`, `baseline-report.*` / `baseline-result.json`, or `weekly-report.*` / `weekly-result.json`. See [docs/workflows.en.md](docs/workflows.en.md) for usage, definitions, and exit codes.
 
 ## Attribution rules
 
@@ -244,7 +244,7 @@ permissions:
 steps:
   - uses: actions/checkout@v4
   - id: recon
-    uses: emmy470/recon-diff@v0.3.0
+    uses: emmy470/recon-diff@v0.4.0
     with:
       left: exports/bi_orders.csv
       right: exports/ads_orders.csv
@@ -324,11 +324,12 @@ Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation rati
 - [x] Standalone executables for three platforms: Windows GUI / console twin executables (GUI subsystem, no console window), Linux x64, macOS arm64 / x86_64 `.app`, with brand icons, SHA-256 manifests, and a release-attachment workflow (D19)
 - [x] Version `0.3.0`, tag `v0.3.0`, PyPI, and GitHub Release, with all three desktop builds and `SHA256SUMS.txt` attached (D20)
 
-**v0.4 (in development, not yet released)**
+**v0.4.0 (released)**
 
 - [x] D21 Multi-party reconciliation: `recon-diff multi` cross-checks A/B/C and more, with a pairwise difference matrix and per-key consistency issues (`multi-report.md` / `multi-report.html` / `multi-result.json`)
 - [x] D22 Baseline comparison: `recon-diff baseline` compares previous / current `diff-result.json` and reports new / resolved / persistent differences plus rule contribution changes (`baseline-report.md` / `baseline-report.html` / `baseline-result.json`)
 - [x] D23 Automated weekly reports: `recon-diff weekly` aggregates multiple `diff-result.json` snapshots into a per-snapshot overview, adjacent-period new / resolved / persistent changes, latest new items, recurring keys, and attribution rule totals (`weekly-report.md` / `weekly-report.html` / `weekly-result.json`)
+- [x] Version `0.4.0`, tag `v0.4.0`, PyPI, and GitHub Release, with all three desktop builds and `SHA256SUMS.txt` attached (D24)
 
 ## License, contribution, and docs
 
@@ -344,7 +345,7 @@ Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation rati
 - Example 2 (orders / column mapping + grain): [examples/orders-recon/README.md](examples/orders-recon/README.md) (Simplified Chinese)
 - Synthetic benchmarks: [examples/benchmarks/README.md](examples/benchmarks/README.md) (Simplified Chinese)
 - PyPI: [pypi.org/project/recon-diff](https://pypi.org/project/recon-diff/)
-- GitHub Release: [v0.3.0](https://github.com/emmy470/recon-diff/releases/tag/v0.3.0) (earlier: [v0.2.0](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0), [v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0))
+- GitHub Release: [v0.4.0](https://github.com/emmy470/recon-diff/releases/tag/v0.4.0) (earlier: [v0.3.0](https://github.com/emmy470/recon-diff/releases/tag/v0.3.0), [v0.2.0](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0), [v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0))
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
 - GitHub Action guide: [docs/github-action.md](docs/github-action.md) (Simplified Chinese)
 - English long-form article (why two reports disagree): [docs/articles/why-reports-disagree.md](docs/articles/why-reports-disagree.md)

@@ -2,7 +2,7 @@
 
 `recon-diff` 提供 Python 实现的复合 Action（`action.yml`）：从 Action 检出目录安装本包与
 `rapidfuzz`、`duckdb`（分别用于 fuzzy 主键匹配与 Parquet / DuckDB / 流式能力；v0.2.0 起生效，
-`v0.1.0` 标签仍只安装 `[fuzzy]`；`v0.3.0` 的 Action 能力与 v0.2.0 相同），运行 `recon-diff compare`，写出四件套报告，把 Markdown
+`v0.1.0` 标签仍只安装 `[fuzzy]`；`v0.4.0` 的 Action 能力与 v0.2.0 / v0.3.0 相同），运行 `recon-diff compare`，写出四件套报告，把 Markdown
 报告追加到 Job Summary，按需更新 Pull Request 评论，并上传 `out_dir` 作为 workflow artifact。
 整个 Action 不依赖 Bash，也不依赖 `gh` CLI，可在 Linux、Windows、macOS 的 GitHub 托管 runner 上运行。
 
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - id: recon
-        uses: emmy470/recon-diff@v0.3.0
+        uses: emmy470/recon-diff@v0.4.0
         with:
           left: exports/bi_orders.csv
           right: exports/ads_orders.csv
@@ -61,8 +61,8 @@ jobs:
 
 > v0.2 起：Action 会安装 `[fuzzy,duckdb]`，因此可通过配置使用 Parquet、`.duckdb` / `.ddb`
 > 表 / 视图（`left.table` / `right.table`）与 `engine: stream`；`uses: emmy470/recon-diff@v0.1.0`
-> 仍指向旧版 Action（只安装 `[fuzzy]`），需要新能力请使用 `uses: emmy470/recon-diff@v0.3.0`
-> （或 `@v0.2.0`，两者 Action 能力相同）。
+> 仍指向旧版 Action（只安装 `[fuzzy]`），需要新能力请使用 `uses: emmy470/recon-diff@v0.4.0`
+> （或 `@v0.3.0` / `@v0.2.0`，Action 能力相同）。
 > Action 目前不单独暴露 `left_table` / `right_table` 或 `--stream` 输入，请在 `config` 中声明。
 
 ## 输出
