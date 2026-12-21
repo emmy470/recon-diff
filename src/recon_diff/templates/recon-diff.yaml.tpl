@@ -7,6 +7,7 @@ left:
   # file 仅作说明；compare 的 --left / --right 决定实际读取的文件
   file: left.csv
   # sheet: 0                # Excel 专用：sheet 名称或 0 起始索引；默认第一个 sheet
+  # table: main.orders      # DuckDB 数据库专用（.duckdb / .ddb）：表或视图名，可写 schema.table
   # encoding: utf-8         # CSV/TSV 专用：默认自动探测 UTF-8 / UTF-8-SIG / GB18030
   # delimiter: ","          # CSV/TSV 专用：默认按扩展名与表头探测
   time_column: created_at

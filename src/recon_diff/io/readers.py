@@ -1,9 +1,10 @@
-"""CSV / TSV / XLSX 读取器：统一返回「全字符串」DataFrame 与读取元信息。
+"""CSV / TSV / XLSX / Parquet / DuckDB 读取器：统一返回「全字符串」DataFrame 与读取元信息。
 
 - 所有单元格按字符串读入（数值 / 日期解析交给 compare / align 层）；
 - CSV / TSV 自动探测编码：UTF-8 BOM → UTF-16 BOM → UTF-8 → GB18030（兼容 GBK / GB2312）；
 - 列名去首尾空白、去 BOM；空列名或重复列名直接报错（带文件路径）；
 - Excel 通过 openpyxl 读取指定 sheet（默认第一个），空文件 / 空 sheet 给出明确中文错误。
+- Parquet 与 .duckdb / .ddb 通过可选的 DuckDB 依赖只读读取；数据库输入只接受表 / 视图名。
 """
 
 from __future__ import annotations
@@ -20,8 +21,20 @@ import pandas as pd
 from openpyxl.utils.exceptions import InvalidFileException
 
 from recon_diff.errors import InputError
+from recon_diff.io.sources import (
+    DUCKDB_SUFFIXES,
+    PARQUET_SUFFIXES,
+    open_duckdb_source,
+)
+from recon_diff.io.sources import clean_columns as _clean_columns
 
-SUPPORTED_SUFFIXES: tuple[str, ...] = (".csv", ".tsv", ".xlsx")
+SUPPORTED_SUFFIXES: tuple[str, ...] = (
+    ".csv",
+    ".tsv",
+    ".xlsx",
+    *PARQUET_SUFFIXES,
+    *DUCKDB_SUFFIXES,
+)
 _DELIMITER_CANDIDATES: tuple[str, ...] = (",", "\t", ";", "|")
 
 
@@ -38,6 +51,7 @@ class LoadedTable:
     sheet: str | None = None
     sheets: list[str] = field(default_factory=list)
     bom: bool = False
+    table: str | None = None
 
     @property
     def row_count(self) -> int:
@@ -51,6 +65,7 @@ class LoadedTable:
             "sheet": self.sheet,
             "sheets": self.sheets,
             "bom": self.bom,
+            "table": self.table,
             "rows": self.row_count,
             "columns": self.columns,
         }
@@ -91,22 +106,6 @@ def _sniff_delimiter(text_sample: str, default: str) -> str:
     if counts[best] == 0 or default == best or counts[default] == counts[best]:
         return default
     return best
-
-
-def _clean_columns(raw_columns: list[Any], path: Path) -> list[str]:
-    cleaned: list[str] = []
-    for index, raw in enumerate(raw_columns):
-        name = str(raw).lstrip("\ufeff").strip()
-        if name == "" or name.lower().startswith("unnamed:"):
-            raise InputError(f"第 {index + 1} 列的列名为空", path=str(path))
-        cleaned.append(name)
-    counts: dict[str, int] = {}
-    for name in cleaned:
-        counts[name] = counts.get(name, 0) + 1
-    duplicates = sorted(name for name, count in counts.items() if count > 1)
-    if duplicates:
-        raise InputError(f"列名重复: {', '.join(duplicates)}", path=str(path))
-    return cleaned
 
 
 def _validate_csv_structure(text: str, sep: str, path: Path) -> list[str]:
@@ -252,14 +251,32 @@ def _read_excel_table(path: Path, *, sheet: str | int | None) -> LoadedTable:
     )
 
 
+def _read_duckdb_table(path: Path, *, table: str | None) -> LoadedTable:
+    source = open_duckdb_source(path, table=table)
+    rows: list[list[str]] = []
+    for batch in source.iter_row_batches():
+        rows.extend(batch)
+    frame = pd.DataFrame(rows, columns=source.columns, dtype=str)
+    if rows:
+        frame = frame.fillna("")
+    return LoadedTable(
+        frame=frame.reset_index(drop=True),
+        columns=list(source.columns),
+        path=str(path),
+        format=source.format,
+        table=source.table,
+    )
+
+
 def read_table(
     path: str | Path,
     *,
     sheet: str | int | None = None,
     encoding: str | None = None,
     delimiter: str | None = None,
+    table: str | None = None,
 ) -> LoadedTable:
-    """读取 CSV / TSV / XLSX 为字符串 DataFrame。"""
+    """读取 CSV / TSV / XLSX / Parquet / DuckDB 为字符串 DataFrame。"""
     file_path = Path(path)
     if not file_path.exists():
         raise InputError("文件不存在", path=str(file_path))
@@ -268,9 +285,14 @@ def read_table(
     suffix = file_path.suffix.lower()
     if suffix not in SUPPORTED_SUFFIXES:
         raise InputError(
-            f"不支持的文件类型 '{suffix or '(无扩展名)'}'（支持 .csv / .tsv / .xlsx）",
+            f"不支持的文件类型 '{suffix or '(无扩展名)'}'"
+            "（支持 .csv / .tsv / .xlsx / .parquet / .duckdb / .ddb）",
             path=str(file_path),
         )
+    if table is not None and suffix not in DUCKDB_SUFFIXES:
+        raise InputError("table 仅适用于 .duckdb / .ddb 文件", path=str(file_path))
     if suffix == ".xlsx":
         return _read_excel_table(file_path, sheet=sheet)
+    if suffix in PARQUET_SUFFIXES or suffix in DUCKDB_SUFFIXES:
+        return _read_duckdb_table(file_path, table=table)
     return _read_csv_table(file_path, encoding=encoding, delimiter=delimiter)

@@ -7,6 +7,11 @@
 
 ### Added
 
+- D15 DuckDB 只读适配：`read_table` 新增 `.parquet` 直接读取与 `.duckdb` / `.ddb` 数据库表 / 视图读取
+  （可选依赖 `recon-diff[duckdb]`，未安装时给出 `pip install "recon-diff[duckdb]"` 提示）；配置新增
+  `left.table` / `right.table` 与 CLI `--left-table` / `--right-table`；数据库以 `read_only=True` 且
+  `enable_external_access=False` 打开，仅按安全转义的表 / 视图名查询，不执行用户任意 SQL；新增
+  `src/recon_diff/io/sources.py` 与 `tests/test_duckdb_io.py`，Parquet / DuckDB 值统一转换为字符串。
 - D13–D14 运营缓冲与反馈渠道：新增 GitHub Issue 表单（Bug report / Feature request / Reconciliation
   case）、`config.yml` 联系入口与 `.github/SECURITY.md`；新增 `docs/feedback.md`（脱敏清单、
   最小复现要求、反馈分级与处理流程）与 `docs/operations.md`（发布后检查清单、补丁发布流程、
