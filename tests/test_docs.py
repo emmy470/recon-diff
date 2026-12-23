@@ -64,6 +64,8 @@ def _markdown_files() -> list[Path]:
         DOCS / "desktop.md",
         DOCS / "workflows.md",
         DOCS / "workflows.en.md",
+        DOCS / "plugins.md",
+        DOCS / "plugins.en.md",
         DOCS / "github-action.md",
         DOCS / "faq.md",
         DOCS / "faq.en.md",
@@ -73,6 +75,7 @@ def _markdown_files() -> list[Path]:
         ROOT / "examples" / "orders-recon" / "README.md",
         ROOT / "examples" / "blocks-recon" / "README.md",
         ROOT / "examples" / "batch-recon" / "README.md",
+        ROOT / "examples" / "plugin-rule" / "README.md",
         ROOT / "examples" / "benchmarks" / "README.md",
         *sorted(ARTICLES.glob("*.md")),
     ]
@@ -394,3 +397,44 @@ def test_v02_docs_describe_engine_and_duckdb_boundaries() -> None:
     for text in (zh, en):
         assert "docs/workflows.md" in text
         assert "docs/workflows.en.md" in text
+
+
+def test_v05_plugin_docs_changelog_and_example_stay_in_sync() -> None:
+    zh = _read("docs/plugins.md")
+    en = _read("docs/plugins.en.md")
+    for term in (
+        "recon_diff.rules",
+        "explain.plugins",
+        "RulePluginError",
+        "RuleFn",
+        "make_explanation",
+        "0.5.0",
+    ):
+        assert term in zh
+        assert term in en
+    assert len(_h1(zh)) == len(_h1(en)) == 1
+    assert len(_h2(zh)) == len(_h2(en)) == 7
+
+    changelog = _read("CHANGELOG.md")
+    unreleased = changelog.split("## [0.4.0]", 1)[0]
+    for term in (
+        "D27",
+        "src/recon_diff/rules.py",
+        "RulePluginError",
+        "docs/plugins.md",
+        "docs/plugins.en.md",
+        "examples/plugin-rule",
+        "tests/test_rule_plugins.py",
+    ):
+        assert term in unreleased
+
+    for path in ("README.md", "README.en.md"):
+        text = _read(path)
+        assert "docs/plugins.md" in text
+        assert "docs/plugins.en.md" in text
+        assert "examples/plugin-rule/README.md" in text
+
+    example = _read("examples/plugin-rule/README.md")
+    assert "sign_flip" in example
+    assert "100.00%" in example
+    assert "200.00" in example

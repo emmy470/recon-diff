@@ -1,0 +1,16 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "recon-diff-example-rule"
+version = "0.1.0"
+description = "recon-diff 自定义归因规则插件示例：sign_flip（正负号录反）"
+requires-python = ">=3.11"
+dependencies = ["recon-diff>=0.5.0"]
+
+[project.entry-points."recon_diff.rules"]
+sign_flip = "recon_diff_example_rule:sign_flip_rule"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/recon_diff_example_rule"]

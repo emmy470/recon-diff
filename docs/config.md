@@ -169,7 +169,8 @@
 
 | 字段 | 类型 | 默认值 | 约束 | 说明 |
 |---|---|---|---|---|
-| `rules` | 字符串列表 | 全部 7 条规则 | 不能有未知规则或重复项 | 可选：`time_window`、`filter_membership`、`currency`、`dedup_key`、`grain`、`rounding`、`late_arrival` |
+| `plugins` | 字符串列表 | `[]` | 不能为空 / 含空白 / 重复，不能与内置规则同名 | 显式启用的自定义归因规则插件（`recon_diff.rules` entry point 名称）；默认不加载任何第三方插件。协议与示例见 [plugins.md](plugins.md) |
+| `rules` | 字符串列表 | 全部 7 条规则 | 不能有未知规则或重复项 | 可选内置规则：`time_window`、`filter_membership`、`currency`、`dedup_key`、`grain`、`rounding`、`late_arrival`；也可引用 `plugins` 中已启用的插件名 |
 | `top_k` | 整数 | `10` | 1–100 | 报告中最多展示的归因条目数 |
 | `cutoff` | 字符串或 `null` | `null` | ISO 8601 时间 | `late_arrival` 规则的对账截止时刻，例如 `"2026-11-01 23:59:00"` 或 `"2026-11-01T23:59:00"` |
 | `exchange_rates` | 映射（币种 → 浮点数） | `{}` | 汇率有限且 > 0；币种代码转大写 | `currency` 规则折算到基准币种用的汇率，如 `{USD: 7.1}` |
