@@ -4,8 +4,8 @@
 
 | Version | Supported |
 | --- | --- |
-| 0.4.x | Yes (current release) |
-| 0.3.x | No (superseded; upgrade to 0.4.x) |
+| 0.5.x | Yes (current release) |
+| 0.4.x | No (superseded; upgrade to 0.5.x) |
 
 ## Reporting a vulnerability
 
@@ -19,9 +19,12 @@ minimal synthetic reproduction, and the expected versus actual impact.
 
 ## Scope and boundaries
 
-- The core CLI is offline: `compare`, `explain`, `init`, `multi`, `baseline`, and
-  `weekly` only read and write the files explicitly passed on the command line
-  and make no network requests.
+- The core CLI is offline: `compare`, `explain`, `init`, `multi`, `baseline`,
+  `weekly`, and `batch` only read and write the files explicitly passed on the
+  command line and make no network requests. Custom attribution rules are
+  loaded only from already-installed Python packages that the user explicitly
+  enables via `explain.plugins`; no third-party plugin is discovered or loaded
+  by default.
 - The desktop GUI and the Windows / Linux / macOS standalone executables are
   offline as well: they only read and write files the user selects and make no
   network requests or telemetry calls.

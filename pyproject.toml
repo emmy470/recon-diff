@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "recon-diff"
-version = "0.4.0"
+version = "0.5.0"
 description = "Explain why two reports do not match: key-aligned diff, root-cause attribution, and audit-ready reports."
 readme = "README.md"
 requires-python = ">=3.11"

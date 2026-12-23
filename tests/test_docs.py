@@ -160,7 +160,7 @@ def test_bilingual_faqs_have_matching_question_count_and_rules() -> None:
         "fail_on: never",
         "has_differences",
         "metriccontract",
-        "0.4.0",
+        "0.5.0",
     ):
         assert term in zh
         assert term in en
@@ -296,7 +296,7 @@ def test_issue_template_config_and_security_policy() -> None:
 
     security = _read(".github/SECURITY.md")
     assert "security/advisories/new" in security
-    assert "0.4.x" in security
+    assert "0.5.x" in security
 
 
 def test_feedback_and_operations_docs_stay_honest_about_external_cases() -> None:
@@ -366,6 +366,28 @@ def test_changelog_040_documents_d21_to_d23() -> None:
         assert term in released
 
 
+def test_changelog_050_documents_d25_to_d28() -> None:
+    changelog = _read("CHANGELOG.md")
+    released = changelog.split("## [0.5.0]", 1)[1].split("## [0.4.0]", 1)[0]
+    for term in (
+        "D25",
+        "D26",
+        "D27",
+        "D28",
+        "src/recon_diff/io/blocks.py",
+        "src/recon_diff/batch.py",
+        "src/recon_diff/rules.py",
+        "docs/plugins.md",
+        "docs/workflows.md",
+        "tests/test_blocks.py",
+        "tests/test_batch.py",
+        "tests/test_rule_plugins.py",
+        "tests/test_github_action.py",
+        "SHA256SUMS.txt",
+    ):
+        assert term in released
+
+
 def test_v02_docs_describe_engine_and_duckdb_boundaries() -> None:
     for path in (
         "README.md",
@@ -392,8 +414,8 @@ def test_v02_docs_describe_engine_and_duckdb_boundaries() -> None:
 
     zh = _read("README.md")
     en = _read("README.en.md")
-    assert "v0.4.0 已发布" in zh
-    assert "v0.4.0 is published" in en
+    assert "v0.5.0 已发布" in zh
+    assert "v0.5.0 is published" in en
     for text in (zh, en):
         assert "docs/workflows.md" in text
         assert "docs/workflows.en.md" in text
@@ -416,7 +438,7 @@ def test_v05_plugin_docs_changelog_and_example_stay_in_sync() -> None:
     assert len(_h2(zh)) == len(_h2(en)) == 7
 
     changelog = _read("CHANGELOG.md")
-    unreleased = changelog.split("## [0.4.0]", 1)[0]
+    released = changelog.split("## [0.5.0]", 1)[1].split("## [0.4.0]", 1)[0]
     for term in (
         "D27",
         "src/recon_diff/rules.py",
@@ -426,7 +448,7 @@ def test_v05_plugin_docs_changelog_and_example_stay_in_sync() -> None:
         "examples/plugin-rule",
         "tests/test_rule_plugins.py",
     ):
-        assert term in unreleased
+        assert term in released
 
     for path in ("README.md", "README.en.md"):
         text = _read(path)
@@ -481,7 +503,7 @@ def test_v05_multimode_action_and_desktop_docs_stay_in_sync() -> None:
         assert term in workflow
 
     changelog = _read("CHANGELOG.md")
-    unreleased = changelog.split("## [0.4.0]", 1)[0]
+    released = changelog.split("## [0.5.0]", 1)[1].split("## [0.4.0]", 1)[0]
     for term in (
         "D28",
         "src/recon_diff/gui.py",
@@ -491,7 +513,7 @@ def test_v05_multimode_action_and_desktop_docs_stay_in_sync() -> None:
         "action.yml",
         "tests/test_github_action.py",
     ):
-        assert term in unreleased
+        assert term in released
 
     for path in ("README.md", "README.en.md"):
         text = _read(path)
