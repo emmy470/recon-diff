@@ -20,6 +20,17 @@
   未对齐数据块（`MultiBlockResult` / `run_multi_blocks` 与对应终端 / Markdown / HTML / JSON 输出）；
   新增合成示例 `examples/blocks-recon`（非 A1 起始的双数据块 XLSX）与 `tests/test_blocks.py`；
   `docs/config.md` 新增 3.3 节，`docs/workflows.md` / `docs/workflows.en.md` 新增第 4 节。
+- D26 批量对账：新增 `src/recon_diff/batch.py`（`BatchTaskConfig` / `BatchConfig` /
+  `load_batch_config` / `run_batch`；YAML 顶层 `version: 1`、可选 `name`、`tasks` 列表；任务支持
+  `command: compare | multi`、相对路径按批量 YAML 所在目录解析、`out` 相对 `--out` 子目录；`compare`
+  复用 `resolve_compare_options` / `run_compare` / 归因 / 四件套写出，`multi` 复用
+  `parse_multi_inputs` / `run_multi` / `run_multi_blocks` / 三件套写出；默认逐任务继续执行并汇总失败项，
+  `--fail-fast` 时首个非零退出码任务后其余标记 `skipped`；任务级错误捕获为 `status: error` 与
+  `error` 字段，整体退出码 0 / 1 / 2）、`src/recon_diff/report/batch.py`（终端 / Markdown / 单文件
+  HTML 汇总报告）、`io/writers.py`（`batch-report.md` / `batch-report.html` / `batch-result.json`
+  与 `build_batch_payload` / `write_batch_reports`）；CLI 新增 `recon-diff batch --file/-f FILE
+  [--out DIR] [--fail-fast] [--format text|md|json]`；新增合成示例 `examples/batch-recon` 与
+  `tests/test_batch.py`；`docs/workflows.md` / `docs/workflows.en.md` 新增第 5 节。
 
 ### Changed
 

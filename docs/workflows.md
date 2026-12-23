@@ -153,3 +153,67 @@ recon-diff multi `
 - 报告与 `multi-result.json` 增加 `mode: "by_block"`、`blocks[]`（每个同位置块独立的 `MultiResult`）与 `unmatched_blocks[]`；退出码口径不变：`0` 全部一致且无未对齐块、`1` 存在部分缺失 / 值冲突 / 未对齐块、`2` 参数或输入错误。
 
 口径提示：同位置块对齐使用绝对坐标，不因某一方缺少前置空行 / 空列而自动平移；若两方报表的整体偏移不同，请先用 `--left-block` / `--right-block`（或对参与方用 `--block`）分别选中要比较的块。完整可复算示例见 [examples/blocks-recon/README.md](../examples/blocks-recon/README.md)，选择器与元信息细节见 [config.md](config.md) 第 3.3 节。
+
+## 5. 批量对账：`recon-diff batch`（v0.5）
+
+当需要定期跑一整个业务线的多组对账时，用一份 YAML 定义多个 `compare` / `multi` 任务，`recon-diff batch` 逐任务执行并汇总结果、退出码与产物。
+
+### 5.1 用法
+
+```powershell
+recon-diff batch `
+  --file examples/batch-recon/batch.yaml `
+  --out out/batch
+```
+
+- `--file` / `-f`：批量对账 YAML 文件路径。
+- `--out DIR`：可选。写出汇总报告 `batch-report.md`、`batch-report.html`（单文件内联样式、零外链）与 `batch-result.json`；每个任务的产物写到 `DIR/<out>/` 子目录（`out` 省略时用任务名）：`compare` 任务写出四件套，`multi` 任务写出三件套。不传 `--out` 时只执行并输出汇总，不写任何文件。
+- `--fail-fast`：首个非零退出码任务执行完毕后停止，剩余任务标记为 `skipped`（不再读取文件或写出产物）。
+- 默认行为：某个任务返回 `1`（存在差异）或 `2`（任务级错误）后继续执行后续任务，最后统一汇总；任务级错误不会打印 traceback，而是记录在该任务的 `error` 字段与报告「错误明细」中。
+- 整体退出码：只要存在错误任务（`status: error`）为 `2`；否则只要存在差异任务（`status: differences`）为 `1`；全部一致为 `0`。批量 YAML 自身校验失败时直接以退出码 `2` 结束，不执行任何任务。
+
+### 5.2 YAML 结构与字段
+
+```yaml
+version: 1
+name: 示例批量对账                 # 可选，报告标题使用
+tasks:                            # 至少 1 个任务，按顺序执行
+  - name: GMV 归因对账             # 必填、批次内唯一；默认用作输出子目录
+    command: compare              # compare（默认）| multi
+    config: ../gmv-recon/config.yaml
+    left: ../gmv-recon/left.csv
+    right: ../gmv-recon/right.csv
+    key: [order_id]               # 覆盖 config 的主键；也可写 "a,b"
+    value: amount                 # 覆盖 config 的值列；也可写列表
+    normalize: [trim]             # trim | width | case | number
+    out: gmv                      # 可选，--out DIR 下的相对子目录
+  - name: 同位置数据块多方对账
+    command: multi
+    inputs:                       # 至少 2 个 NAME=PATH
+      - "BI=../blocks-recon/left.xlsx"
+      - "DW=../blocks-recon/right.xlsx"
+    key: id
+    by_block: true
+    block_keys:
+      F4: [sku]                   # 也可写字符串 F4: sku
+    block_values:
+      F4: [qty]
+    out: blocks-multi
+```
+
+通用字段：`name`（必填、唯一、不能含路径分隔符）、`command`（`compare` / `multi`）、`out`（输出子目录，必须是相对路径、不能包含 `..`，同一批次内不能重复）、`key` / `value`（字符串逗号分隔或字符串列表）、`abs_tolerance`、`rel_tolerance`、`null_equal`、`normalize`。
+
+`compare` 任务字段（与 `recon-diff compare` 同名参数语义一致，任务字段优先于 `config`）：`config`（引用一份 `recon-diff.yaml`，可省略）、`left` / `right`（必填）、`left_table` / `right_table`、`left_block` / `right_block`、`engine`（`auto` / `memory` / `stream`）、`key_mode`（`exact` / `fuzzy`）、`no_explain`。不引用 `config` 时必须提供 `key`。
+
+`multi` 任务字段（与 `recon-diff multi` 同名参数语义一致）：`inputs`（必填、至少 2 个 `NAME=PATH` 或裸路径）、`tables`（`NAME=TABLE` 列表）、`sheets`（`NAME=SHEET` 列表）、`blocks`（`NAME=VALUE` 列表）、`by_block`、`block_keys` / `block_values`（`数据块坐标: 列名或列名列表` 映射，仅与 `by_block: true` 同用，不能与 `blocks` 同用）、`key`（必填）。`multi` 任务不接受 `config` / `left` / `right` / `engine` / `key_mode` / `no_explain` 等 compare 专用字段；`compare` 任务也不能写 multi 专用字段，混用会在执行前以退出码 `2` 报出字段路径。
+
+路径解析：`config` / `left` / `right` 以及 `inputs` 中的 `PATH` 若为相对路径，一律相对于**批量 YAML 所在目录**解析（不是进程当前目录）；`out` 相对于 `--out DIR`。因此整个批次目录可以连同配置与报表一起移动。
+
+### 5.3 汇总报告与 JSON
+
+- 终端（`--format text`）：摘要、概览、任务清单（序号 / 任务 / 命令 / 状态 / 退出码 / 摘要 / 输出目录）与错误明细；`md` / `json` 分别输出 Markdown 与 `batch-result.json` 同构负载。
+- 任务状态：`ok`（退出码 0）、`differences`（退出码 1）、`error`（退出码 2）、`skipped`（`--fail-fast` 跳过的任务，`exit_code: null`）。
+- `batch-result.json`：`schema_version: 1`、`tool`、`tool_version`、`batch_result`；其中 `batch_result.summary` 含 `total` / `succeeded` / `differences` / `errors` / `skipped` / `has_failures` / `stopped_early` / `exit_code`，`tasks[]` 含 `index` / `name` / `command` / `status` / `exit_code` / `summary` / `error` / `out_dir` / `metrics` / `files`。
+- `compare` 任务的 `metrics` 含 `diff_count` / `added` / `removed` / `changed` / `total_rows_left` / `total_rows_right` / `matched_rows` / `unchanged_rows` / `total_amount_delta` / `total_abs_delta` / `explained_ratio`（未归因为 `null`）；`multi` 任务含 `total_keys` / `agree_keys` / `missing_keys` / `conflict_keys`，`by_block: true` 时另含 `matched_blocks` / `unmatched_blocks`。
+
+完整可复算示例（compare + multi 共 4 个任务）见 [examples/batch-recon/README.md](../examples/batch-recon/README.md)。

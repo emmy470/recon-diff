@@ -1,0 +1,39 @@
+version: 1
+name: 示例批量对账
+
+tasks:
+  - name: 完全一致基准
+    command: compare
+    config: ../benchmarks/case-14-identical-clean/config.yaml
+    left: ../benchmarks/case-14-identical-clean/left.csv
+    right: ../benchmarks/case-14-identical-clean/right.csv
+    out: identical
+
+  - name: GMV 归因对账
+    command: compare
+    config: ../gmv-recon/config.yaml
+    left: ../gmv-recon/left.csv
+    right: ../gmv-recon/right.csv
+    out: gmv
+
+  - name: 订单粒度对账
+    command: compare
+    config: ../orders-recon/config.yaml
+    left: ../orders-recon/left.csv
+    right: ../orders-recon/right.csv
+    out: orders
+    normalize: [trim]
+    key_mode: exact
+
+  - name: 同位置数据块多方对账
+    command: multi
+    inputs:
+      - "BI=../blocks-recon/left.xlsx"
+      - "DW=../blocks-recon/right.xlsx"
+    key: id
+    by_block: true
+    block_keys:
+      F4: [sku]
+    block_values:
+      F4: [qty]
+    out: blocks-multi
