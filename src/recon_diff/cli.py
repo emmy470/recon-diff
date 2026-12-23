@@ -1,4 +1,4 @@
-"""recon-diff 命令行入口：compare / explain / init / multi / baseline / weekly / gui。"""
+"""recon-diff 命令行入口：compare / explain / init / multi / baseline / weekly / batch / gui。"""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from rich.text import Text
 
 from recon_diff import __version__
 from recon_diff.baseline import BaselineResult, compare_baseline_files
+from recon_diff.batch import BatchResult, load_batch_config, run_batch
 from recon_diff.compare import run_compare
 from recon_diff.config import apply_config_to_context, load_config, resolve_compare_options
 from recon_diff.errors import ConfigError, ReconError
@@ -22,11 +23,13 @@ from recon_diff.explain import explain_diff, explain_run
 from recon_diff.io.blocks import parse_block_selector
 from recon_diff.io.writers import (
     build_baseline_payload,
+    build_batch_payload,
     build_multi_payload,
     build_result_payload,
     build_weekly_payload,
     load_diff_result_json,
     write_baseline_reports,
+    write_batch_reports,
     write_multi_reports,
     write_reports,
     write_weekly_reports,
@@ -38,7 +41,14 @@ from recon_diff.multi import (
     run_multi,
     run_multi_blocks,
 )
-from recon_diff.report import ReportView, build_report, render_console, render_markdown
+from recon_diff.report import (
+    ReportView,
+    build_report,
+    render_batch_console,
+    render_batch_markdown,
+    render_console,
+    render_markdown,
+)
 from recon_diff.report.baseline import render_baseline_console, render_baseline_markdown
 from recon_diff.report.multi import (
     render_multi_blocks_console,
@@ -197,6 +207,17 @@ def _emit_weekly(result: WeeklyResult, fmt: str) -> None:
         typer.echo(render_weekly_markdown(result), nl=False)
     else:
         payload = build_weekly_payload(result)
+        typer.echo(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+
+
+def _emit_batch(result: BatchResult, fmt: str) -> None:
+    """按 --format 把批量对账结果输出到标准输出（text / md / json）。"""
+    if fmt == "text":
+        render_batch_console(result, console=_out_console())
+    elif fmt == "md":
+        typer.echo(render_batch_markdown(result), nl=False)
+    else:
+        payload = build_batch_payload(result)
         typer.echo(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
 
 
@@ -638,6 +659,53 @@ def weekly(
             )
         _emit_weekly(result, fmt_value)
         exit_code = 1 if result.has_new_differences else 0
+    except ReconError as exc:
+        _fail(exc)
+    except OSError as exc:
+        _fail(ReconError(f"文件读写失败: {exc}"))
+    raise typer.Exit(code=exit_code)
+
+
+@app.command()
+def batch(
+    file: Annotated[
+        Path,
+        typer.Option("--file", "-f", help="批量对账 YAML 文件（定义 compare / multi 任务）。"),
+    ],
+    out: Annotated[
+        Path | None,
+        typer.Option(
+            "--out",
+            help="输出目录：写出 batch-report.md / batch-report.html / batch-result.json 与各任务子目录产物。",
+        ),
+    ] = None,
+    fail_fast: Annotated[
+        bool,
+        typer.Option("--fail-fast", help="首个非零退出码任务后停止，其余任务标记为已跳过。"),
+    ] = False,
+    fmt: Annotated[str, typer.Option("--format", help="标准输出格式：text / md / json。")] = "text",
+) -> None:
+    """批量对账：按 YAML 逐个执行 compare / multi 任务并汇总结果与退出码。"""
+    exit_code = 0
+    try:
+        fmt_value = _normalize_format(fmt)
+        config = load_batch_config(file)
+        result = run_batch(
+            config,
+            base_dir=file.parent,
+            source=str(file),
+            fail_fast=fail_fast,
+            out_root=out,
+        )
+        if out is not None:
+            write_batch_reports(out, result)
+            typer.echo(
+                f"已写出批量对账报告：{out}（batch-report.md / batch-report.html / "
+                "batch-result.json）及各任务子目录产物",
+                err=True,
+            )
+        _emit_batch(result, fmt_value)
+        exit_code = result.exit_code
     except ReconError as exc:
         _fail(exc)
     except OSError as exc:

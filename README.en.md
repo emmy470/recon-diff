@@ -110,6 +110,7 @@ All three subcommands are wired to the library: `compare` reconciles and attribu
 | `recon-diff multi` | Cross-check A/B/C (or more) reports by key: pairwise difference matrix and per-key consistency issues | `--input NAME=PATH` (repeatable) `--key` `--value` `--table NAME=TABLE` `--sheet NAME=SHEET` `--block NAME=VALUE` `--by-block` `--block-key ANCHOR=COLS` `--block-value ANCHOR=COLS` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` |
 | `recon-diff baseline` | Compare previous / current `diff-result.json` files: new, resolved, and persistent differences plus rule contribution changes | `--previous FILE` `--current FILE` `--format text\|md\|json` `--out DIR` |
 | `recon-diff weekly` | Aggregate multiple `diff-result.json` snapshots into a weekly report: per-snapshot overview, adjacent-period changes, latest new items, recurring items, and rule totals | `--input LABEL=PATH` (repeatable) `--dir DIR` `--format text\|md\|json` `--out DIR` |
+| `recon-diff batch` | Run multiple `compare` / `multi` tasks from one YAML file and summarize results, exit codes, and artifacts | `--file FILE` (`-f`) `--out DIR` `--fail-fast` `--format text\|md\|json` |
 | `recon-diff gui` | Open the desktop window (Tkinter single-window workspace) | `--left` `--right` `--config` `--check-runtime` `--self-test` |
 
 `--format` only affects standard output (`text` terminal summary, `md` Markdown, `json` the complete `diff-result.json`-shaped payload), while `--out DIR` always writes the four files. `--null-equal` / `--no-null-equal` keep the config or default when omitted and override it when passed explicitly.
@@ -118,7 +119,7 @@ Since v0.2, `compare` also supports `--stream` / `--no-stream` (overriding `engi
 
 v0.4 adds `multi`, `baseline`, and `weekly`: `multi` accepts two or more reports via `--input NAME=PATH` and produces a pairwise difference matrix plus an "agree / missing / conflict" issue list; `baseline` compares two `diff-result.json` snapshots via `--previous` / `--current` using stable item identities and reports new / resolved / persistent differences plus rule contribution changes (exit 0 = no new differences, 1 = new differences); `weekly` aggregates two or more `diff-result.json` snapshots via repeatable `--input LABEL=PATH` or `--dir DIR`, reporting adjacent-period new / resolved / persistent changes, latest new items, recurring keys, and attribution rule totals (exit 0 = no new differences during the period, 1 = new differences appeared during the period). `--out DIR` writes `multi-report.*` / `multi-result.json`, `baseline-report.*` / `baseline-result.json`, or `weekly-report.*` / `weekly-result.json`. See [docs/workflows.en.md](docs/workflows.en.md) for usage, definitions, and exit codes.
 
-v0.5 adds smart table data-block detection: XLSX / CSV / TSV inputs automatically skip leading blank rows / columns and title or note rows, locate the first data block, and record its absolute coordinates (for example `B4`). `compare` selects blocks with `--left-block` / `--right-block` (or `left.block` / `right.block`): `auto` / `none` / an index / an A1 coordinate. `multi --by-block` aligns blocks across parties by identical coordinates, `--block-key F4=sku` / `--block-value F4=qty` override columns per block, and unmatched blocks are reported separately. See [examples/blocks-recon](examples/blocks-recon/README.md) (Simplified Chinese).
+v0.5 adds smart table data-block detection: XLSX / CSV / TSV inputs automatically skip leading blank rows / columns and title or note rows, locate the first data block, and record its absolute coordinates (for example `B4`). `compare` selects blocks with `--left-block` / `--right-block` (or `left.block` / `right.block`): `auto` / `none` / an index / an A1 coordinate. `multi --by-block` aligns blocks across parties by identical coordinates, `--block-key F4=sku` / `--block-value F4=qty` override columns per block, and unmatched blocks are reported separately. See [examples/blocks-recon](examples/blocks-recon/README.md) (Simplified Chinese). The same version adds `recon-diff batch`: one YAML file defines multiple `compare` / `multi` tasks, runs them in order, writes `batch-report.md` / `batch-report.html` / `batch-result.json`, continues after failures by default, and skips remaining tasks with `--fail-fast`.
 
 ## Attribution rules
 
@@ -223,6 +224,7 @@ All four artifacts share one `ReportView`, so the summary, metrics, attribution 
 - [examples/gmv-recon](examples/gmv-recon/README.md): GMV reconciliation demonstrating mixed `filter_membership` (refund rows filtered out) and `currency` (USD / CNY conversion) attribution; 4 removed rows, 2 changed rows, net difference `-4830.00`, residual `0.00`.
 - [examples/orders-recon](examples/orders-recon/README.md): order summary versus line-item detail, demonstrating different value column names (`order_amount` vs `line_amount`) and one-to-many `grain` attribution; net difference `0.00`, absolute difference `3200.00`.
 - [examples/blocks-recon](examples/blocks-recon/README.md): non-A1 table blocks (title row, leading blank columns, two blocks side by side) demonstrating automatic detection, `--left-block` / `--right-block` coordinate selection, and `multi --by-block` same-position comparison.
+- [examples/batch-recon](examples/batch-recon/README.md): batch reconciliation example chaining four `compare` / `multi` tasks (identical benchmark, attributed differences, and same-position block comparison).
 - All examples use fully synthetic virtual orders with no real company data; run the `recon-diff` command in each README to reproduce the reports.
 
 ## Synthetic benchmarks
@@ -337,6 +339,7 @@ Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation rati
 **v0.5.0 (in development)**
 
 - [x] D25 Smart table data-block detection and same-position multi-table comparison: skip title rows and leading blank rows / columns, record absolute block coordinates; `compare --left-block/--right-block`, config `left.block/right.block`, `multi --block/--by-block/--block-key/--block-value`, and unmatched-block reporting
+- [x] D26 Batch reconciliation `recon-diff batch`: YAML-defined `compare` / `multi` tasks, continue and summarize failures by default, `--fail-fast` skips the rest, writes `batch-report.md` / `batch-report.html` / `batch-result.json`
 
 ## License, contribution, and docs
 
@@ -351,6 +354,7 @@ Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation rati
 - Example 1 (GMV / filter + currency): [examples/gmv-recon/README.md](examples/gmv-recon/README.md) (Simplified Chinese)
 - Example 2 (orders / column mapping + grain): [examples/orders-recon/README.md](examples/orders-recon/README.md) (Simplified Chinese)
 - Example 3 (table blocks / same-position multi-block): [examples/blocks-recon/README.md](examples/blocks-recon/README.md) (Simplified Chinese)
+- Example 4 (batch reconciliation): [examples/batch-recon/README.md](examples/batch-recon/README.md) (Simplified Chinese)
 - Synthetic benchmarks: [examples/benchmarks/README.md](examples/benchmarks/README.md) (Simplified Chinese)
 - PyPI: [pypi.org/project/recon-diff](https://pypi.org/project/recon-diff/)
 - GitHub Release: [v0.4.0](https://github.com/emmy470/recon-diff/releases/tag/v0.4.0) (earlier: [v0.3.0](https://github.com/emmy470/recon-diff/releases/tag/v0.3.0), [v0.2.0](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0), [v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0))

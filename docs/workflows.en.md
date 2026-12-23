@@ -153,3 +153,67 @@ recon-diff multi `
 - Reports and `multi-result.json` add `mode: "by_block"`, `blocks[]` (an independent `MultiResult` per same-position block), and `unmatched_blocks[]`. Exit codes are unchanged: `0` = all agree with no unmatched blocks, `1` = missing keys / conflicts / unmatched blocks exist, `2` = argument or input error.
 
 Definition note: same-position alignment uses absolute coordinates and does not shift blocks when one party has different leading blank rows or columns. If two exports are offset as a whole, select the intended blocks explicitly with `--left-block` / `--right-block` (or `--block` per party). See [examples/blocks-recon/README.md](../examples/blocks-recon/README.md) (Simplified Chinese) for a reproducible example and [config.md](config.md) section 3.3 for selector and metadata details.
+
+## 5. Batch reconciliation: `recon-diff batch` (v0.5)
+
+When a whole business line has several reconciliations to run regularly, define multiple `compare` / `multi` tasks in one YAML file and let `recon-diff batch` execute them one by one and summarize results, exit codes, and artifacts.
+
+### 5.1 Usage
+
+```powershell
+recon-diff batch `
+  --file examples/batch-recon/batch.yaml `
+  --out out/batch
+```
+
+- `--file` / `-f`: path to the batch YAML file.
+- `--out DIR`: optional. Writes the summary reports `batch-report.md`, `batch-report.html` (single file, inline styles, zero external references), and `batch-result.json`; each task writes its own artifacts into `DIR/<out>/` (`out` defaults to the task name): four files for `compare` tasks and three files for `multi` tasks. Without `--out`, tasks run and the summary is printed but no files are written.
+- `--fail-fast`: stop after the first task with a non-zero exit code; remaining tasks are marked `skipped` and do not read files or write artifacts.
+- Default behaviour: after a task returns `1` (differences) or `2` (task-level error), later tasks still run and the batch summarizes everything at the end. Task-level errors are recorded in the task's `error` field and the report's error section instead of printing a traceback.
+- Overall exit code: `2` if any task has `status: error`; otherwise `1` if any task has `status: differences`; otherwise `0`. An invalid batch YAML fails with exit code `2` before any task runs.
+
+### 5.2 YAML structure and fields
+
+```yaml
+version: 1
+name: Sample batch                # optional, used in report titles
+tasks:                            # at least one task, executed in order
+  - name: GMV attribution         # required, unique within the batch, default output subdirectory
+    command: compare              # compare (default) | multi
+    config: ../gmv-recon/config.yaml
+    left: ../gmv-recon/left.csv
+    right: ../gmv-recon/right.csv
+    key: [order_id]               # overrides config key; "a,b" is also accepted
+    value: amount                 # overrides config value columns; list also accepted
+    normalize: [trim]             # trim | width | case | number
+    out: gmv                      # optional relative subdirectory under --out DIR
+  - name: same-position blocks
+    command: multi
+    inputs:                       # at least two NAME=PATH entries
+      - "BI=../blocks-recon/left.xlsx"
+      - "DW=../blocks-recon/right.xlsx"
+    key: id
+    by_block: true
+    block_keys:
+      F4: [sku]                   # a string F4: sku is also accepted
+    block_values:
+      F4: [qty]
+    out: blocks-multi
+```
+
+Shared fields: `name` (required, unique, no path separators), `command` (`compare` / `multi`), `out` (relative output subdirectory, no `..`, unique within the batch), `key` / `value` (comma-separated string or list of strings), `abs_tolerance`, `rel_tolerance`, `null_equal`, `normalize`.
+
+`compare` task fields mirror the `recon-diff compare` options; task fields override the referenced `config`: `config` (optional `recon-diff.yaml`), `left` / `right` (required), `left_table` / `right_table`, `left_block` / `right_block`, `engine` (`auto` / `memory` / `stream`), `key_mode` (`exact` / `fuzzy`), `no_explain`. Without `config`, `key` is required.
+
+`multi` task fields mirror the `recon-diff multi` options: `inputs` (required, at least two `NAME=PATH` or bare paths), `tables` (`NAME=TABLE` list), `sheets` (`NAME=SHEET` list), `blocks` (`NAME=VALUE` list), `by_block`, `block_keys` / `block_values` (mapping from block anchor to a column name or list, only with `by_block: true` and not together with `blocks`), `key` (required). `multi` tasks reject compare-only fields (`config` / `left` / `right` / `engine` / `key_mode` / `no_explain`), and `compare` tasks reject multi-only fields; mixing them fails with exit code `2` and a field path before execution.
+
+Path resolution: relative `config` / `left` / `right` paths and `PATH` values in `inputs` are resolved against the **directory containing the batch YAML** (not the process working directory); `out` is relative to `--out DIR`. A batch directory can therefore be moved together with its configs and reports.
+
+### 5.3 Summary reports and JSON
+
+- Terminal (`--format text`): summary, overview, task list (index / task / command / status / exit code / summary / output directory), and error details; `md` / `json` print Markdown and the same payload as `batch-result.json`.
+- Task status: `ok` (exit 0), `differences` (exit 1), `error` (exit 2), `skipped` (skipped by `--fail-fast`, `exit_code: null`).
+- `batch-result.json`: `schema_version: 1`, `tool`, `tool_version`, `batch_result`; `batch_result.summary` contains `total` / `succeeded` / `differences` / `errors` / `skipped` / `has_failures` / `stopped_early` / `exit_code`, and `tasks[]` contains `index` / `name` / `command` / `status` / `exit_code` / `summary` / `error` / `out_dir` / `metrics` / `files`.
+- `compare` task `metrics`: `diff_count` / `added` / `removed` / `changed` / `total_rows_left` / `total_rows_right` / `matched_rows` / `unchanged_rows` / `total_amount_delta` / `total_abs_delta` / `explained_ratio` (`null` when attribution was disabled). `multi` task metrics: `total_keys` / `agree_keys` / `missing_keys` / `conflict_keys`, plus `matched_blocks` / `unmatched_blocks` for `by_block: true`.
+
+See [examples/batch-recon/README.md](../examples/batch-recon/README.md) (Simplified Chinese) for a reproducible four-task example mixing `compare` and `multi`.

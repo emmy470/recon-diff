@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from recon_diff import __version__
 from recon_diff.baseline import BaselineResult
@@ -16,6 +16,8 @@ from recon_diff.report import (
     ReportView,
     render_baseline_html,
     render_baseline_markdown,
+    render_batch_html,
+    render_batch_markdown,
     render_html,
     render_markdown,
     render_multi_blocks_html,
@@ -27,6 +29,9 @@ from recon_diff.report import (
     write_excel,
 )
 from recon_diff.weekly import WeeklyResult
+
+if TYPE_CHECKING:
+    from recon_diff.batch import BatchResult
 
 SCHEMA_VERSION = 1
 
@@ -58,6 +63,14 @@ WEEKLY_REPORT_FILENAMES: tuple[str, ...] = (
     WEEKLY_REPORT_MARKDOWN,
     WEEKLY_REPORT_HTML,
     WEEKLY_RESULT_JSON,
+)
+BATCH_REPORT_MARKDOWN = "batch-report.md"
+BATCH_REPORT_HTML = "batch-report.html"
+BATCH_RESULT_JSON = "batch-result.json"
+BATCH_REPORT_FILENAMES: tuple[str, ...] = (
+    BATCH_REPORT_MARKDOWN,
+    BATCH_REPORT_HTML,
+    BATCH_RESULT_JSON,
 )
 
 
@@ -95,6 +108,16 @@ class BaselineReportFiles:
 @dataclass(frozen=True)
 class WeeklyReportFiles:
     """一次周报写出的产物路径。"""
+
+    out_dir: Path
+    markdown: Path
+    html: Path
+    json: Path
+
+
+@dataclass(frozen=True)
+class BatchReportFiles:
+    """一次批量对账汇总报告写出的产物路径。"""
 
     out_dir: Path
     markdown: Path
@@ -170,6 +193,16 @@ def build_weekly_payload(result: WeeklyResult) -> dict[str, Any]:
     }
 
 
+def build_batch_payload(result: BatchResult) -> dict[str, Any]:
+    """构造 batch-result.json 的完整 JSON 结构。"""
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "tool": "recon-diff",
+        "tool_version": __version__,
+        "batch_result": result.to_dict(),
+    }
+
+
 def _write_text(path: Path, text: str) -> Path:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -209,6 +242,13 @@ def write_baseline_result_json(path: str | Path, result: BaselineResult) -> Path
 def write_weekly_result_json(path: str | Path, result: WeeklyResult) -> Path:
     """写出 weekly-result.json（UTF-8、两空格缩进、末尾换行）。"""
     payload = build_weekly_payload(result)
+    text = json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n"
+    return _write_text(Path(path), text)
+
+
+def write_batch_result_json(path: str | Path, result: BatchResult) -> Path:
+    """写出 batch-result.json（UTF-8、两空格缩进、末尾换行）。"""
+    payload = build_batch_payload(result)
     text = json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n"
     return _write_text(Path(path), text)
 
@@ -376,6 +416,25 @@ def write_weekly_reports(out_dir: str | Path, result: WeeklyResult) -> WeeklyRep
     _write_text(files.markdown, render_weekly_markdown(result))
     _write_text(files.html, render_weekly_html(result))
     write_weekly_result_json(files.json, result)
+    return files
+
+
+def write_batch_reports(out_dir: str | Path, result: BatchResult) -> BatchReportFiles:
+    """把批量对账汇总写成 batch-report.md / batch-report.html / batch-result.json。"""
+    directory = Path(out_dir)
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ReconError(f"无法创建输出目录: {exc}", path=str(directory)) from exc
+    files = BatchReportFiles(
+        out_dir=directory,
+        markdown=directory / BATCH_REPORT_MARKDOWN,
+        html=directory / BATCH_REPORT_HTML,
+        json=directory / BATCH_RESULT_JSON,
+    )
+    _write_text(files.markdown, render_batch_markdown(result))
+    _write_text(files.html, render_batch_html(result))
+    write_batch_result_json(files.json, result)
     return files
 
 

@@ -10,6 +10,16 @@ from recon_diff.report.baseline import (
     render_baseline_html,
     render_baseline_markdown,
 )
+from recon_diff.report.batch import (
+    BATCH_STATUS_LABELS,
+    ERROR_HEADERS,
+    TASK_HEADERS,
+    batch_overview_rows,
+    batch_summary,
+    render_batch_console,
+    render_batch_html,
+    render_batch_markdown,
+)
 from recon_diff.report.common import (
     KIND_LABELS,
     RESIDUAL_ID_LIMIT,
@@ -58,18 +68,23 @@ from recon_diff.report.weekly import (
 )
 
 __all__ = [
+    "BATCH_STATUS_LABELS",
     "BASELINE_CONSOLE_MAX_ENTRIES",
     "BASELINE_STATUS_LABELS",
     "CONSOLE_MAX_ITEMS",
+    "ERROR_HEADERS",
     "KIND_LABELS",
     "MULTI_CONSOLE_MAX_ISSUES",
     "RESIDUAL_ID_LIMIT",
     "SHEET_NAMES",
+    "TASK_HEADERS",
     "WEEKLY_CONSOLE_MAX_ITEMS",
     "WEEKLY_REPORT_MAX_ITEMS",
     "ReportExplanation",
     "ReportItem",
     "ReportView",
+    "batch_overview_rows",
+    "batch_summary",
     "baseline_overview_rows",
     "baseline_scope_rows",
     "baseline_summary",
@@ -86,6 +101,9 @@ __all__ = [
     "render_baseline_console",
     "render_baseline_html",
     "render_baseline_markdown",
+    "render_batch_console",
+    "render_batch_html",
+    "render_batch_markdown",
     "render_console",
     "render_html",
     "render_markdown",
