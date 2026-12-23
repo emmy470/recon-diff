@@ -104,10 +104,10 @@ recon-diff explain --diff-result out/gmv-recon/diff-result.json --format md
 
 | 命令 | 作用 | 关键参数 |
 |---|---|---|
-| `recon-diff compare` | 读取左右两份报表，按主键对齐、比较差异并归因 | `--left` `--right` `--config` `--key` `--value` `--left-table` `--right-table` `--stream/--no-stream` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--key-mode exact\|fuzzy` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` `--no-explain` |
+| `recon-diff compare` | 读取左右两份报表，按主键对齐、比较差异并归因 | `--left` `--right` `--config` `--key` `--value` `--left-table` `--right-table` `--left-block` `--right-block` `--stream/--no-stream` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--key-mode exact\|fuzzy` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` `--no-explain` |
 | `recon-diff explain` | 对已有 `diff-result.json` 重新归因（可换配置） | `--diff-result FILE` `--config FILE` `--format text\|md\|json` `--out DIR` |
 | `recon-diff init` | 生成 `recon-diff.yaml` 配置模板 | `--output FILE`（默认 `recon-diff.yaml`）`--force` |
-| `recon-diff multi` | A/B/C 等多方报表按主键交叉核对，输出两两差异矩阵与按主键一致性结论 | `--input NAME=PATH`（可重复）`--key` `--value` `--table NAME=TABLE` `--sheet NAME=SHEET` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` |
+| `recon-diff multi` | A/B/C 等多方报表按主键交叉核对，输出两两差异矩阵与按主键一致性结论 | `--input NAME=PATH`（可重复）`--key` `--value` `--table NAME=TABLE` `--sheet NAME=SHEET` `--block NAME=VALUE` `--by-block` `--block-key ANCHOR=COLS` `--block-value ANCHOR=COLS` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` |
 | `recon-diff baseline` | 比较旧 / 新两份 `diff-result.json`，列出新增 / 已解决 / 持续差异与规则贡献变化 | `--previous FILE` `--current FILE` `--format text\|md\|json` `--out DIR` |
 | `recon-diff weekly` | 汇总多份 `diff-result.json`，生成逐期概览、相邻期变化、最新新增、高频差异与规则累计周报 | `--input LABEL=PATH`（可重复）`--dir DIR` `--format text\|md\|json` `--out DIR` |
 | `recon-diff gui` | 打开桌面图形界面（Tkinter 单窗口工作区） | `--left` `--right` `--config` `--check-runtime` `--self-test` |
@@ -117,6 +117,8 @@ recon-diff explain --diff-result out/gmv-recon/diff-result.json --format md
 v0.2 起 `compare` 还支持 `--stream` / `--no-stream`（覆盖配置 `engine`）与 `--left-table` / `--right-table`（指定 `.duckdb` / `.ddb` 中的表或视图）。`engine: auto` 在 exact 主键、两侧均为可流式格式、两文件合计大小 ≥ 32 MiB 且已安装 `duckdb` 时自动启用流式，否则使用内存引擎；流式仅支持 exact 主键，fuzzy 与 XLSX 请使用内存引擎。
 
 v0.4 新增 `multi`、`baseline` 与 `weekly`：`multi` 用 `--input NAME=PATH` 传入 2 方及以上报表，按统一主键输出两两差异矩阵与「完全一致 / 部分缺失 / 值冲突」问题清单；`baseline` 用 `--previous` / `--current` 比较两份 `diff-result.json`，按稳定差异身份输出新增 / 已解决 / 持续差异与规则贡献变化（退出码 0 = 无新增差异、1 = 有新增差异）；`weekly` 用 `--input LABEL=PATH`（可重复）或 `--dir DIR` 汇总 2 份及以上 `diff-result.json` 快照，按相邻期输出新增 / 已解决 / 持续变化、最新一期新增明细、高频差异主键与归因规则累计（退出码 0 = 期间无新增差异、1 = 期间存在新增差异）。`--out DIR` 分别写出 `multi-report.*` / `multi-result.json`、`baseline-report.*` / `baseline-result.json` 与 `weekly-report.*` / `weekly-result.json`。完整用法、口径与退出码见 [docs/workflows.md](docs/workflows.md)。
+
+v0.5 新增表格数据块智能识别：XLSX / CSV / TSV 默认自动跳过前置空行、空列与标题 / 说明行，定位首个数据块并记录绝对坐标（如 `B4`）；`compare` 用 `--left-block` / `--right-block`（或 `left.block` / `right.block`）选择 `auto` / `none` / 序号 / A1 坐标；`multi --by-block` 按相同坐标对齐各参与方的数据块，用 `--block-key F4=sku` / `--block-value F4=qty` 按块覆盖列，未对齐块单独列出。示例见 [examples/blocks-recon](examples/blocks-recon/README.md)。
 
 ## 归因规则
 
@@ -220,7 +222,8 @@ key:
 
 - [examples/gmv-recon](examples/gmv-recon/README.md)：GMV 对账，演示 `filter_membership`（退款行过滤）与 `currency`（USD/CNY 折算）混合归因；缺失 4 行、变更 2 行，净差额 `-4830.00`，残差 `0.00`。
 - [examples/orders-recon](examples/orders-recon/README.md)：订单汇总表与行项目明细对账，演示左右值列名不同（`order_amount` 对 `line_amount`）与一对多粒度归因 `grain`；净差额 `0.00`，绝对差额 `3200.00`。
-- 两组示例均为完全合成的虚拟订单数据，不含任何企业真实数据；可直接按各自 README 中的 `recon-diff compare` 命令复跑并查看四件套报告。
+- [examples/blocks-recon](examples/blocks-recon/README.md)：非 A1 起始的表格数据块示例（标题行、前置空列、左右两个数据块），演示自动识别、`--left-block` / `--right-block` 坐标选择与 `multi --by-block` 同位置多块对比。
+- 示例均为完全合成的虚拟订单数据，不含任何企业真实数据；可直接按各自 README 中的 `recon-diff` 命令复跑并查看报告。
 
 ## 合成对账基准
 
@@ -331,6 +334,10 @@ steps:
 - [x] D23 周报自动生成：`recon-diff weekly` 汇总多份 `diff-result.json` 快照，输出逐期概览、相邻期新增 / 已解决 / 持续变化、最新新增明细、高频差异主键与归因规则累计（`weekly-report.md` / `weekly-report.html` / `weekly-result.json`）
 - [x] 版本号 `0.4.0`、tag `v0.4.0`、PyPI 与 GitHub Release，同步上传三平台桌面产物与 `SHA256SUMS.txt`（D24）
 
+**v0.5.0（开发中）**
+
+- [x] D25 智能表格数据块识别与同位置多表对比：自动跳过标题行与前置空 / 空列，记录数据块绝对坐标；`compare --left-block/--right-block`、配置 `left.block/right.block`、`multi --block/--by-block/--block-key/--block-value` 与未对齐块报告
+
 ## 许可、贡献与文档
 
 - 许可证：[Apache-2.0](LICENSE)
@@ -340,9 +347,10 @@ steps:
 - 发布后运营手册（维护者）：[docs/operations.md](docs/operations.md)
 - 配置说明：[docs/config.md](docs/config.md)
 - 桌面版指南（Windows / Linux / macOS 独立程序）：[docs/desktop.md](docs/desktop.md)
-- v0.4 工作流指南（多方对账 / 基线对比 / 周报）：[docs/workflows.md](docs/workflows.md)（[English](docs/workflows.en.md)）
+- 工作流指南（多方对账 / 基线对比 / 周报 / 数据块）：[docs/workflows.md](docs/workflows.md)（[English](docs/workflows.en.md)）
 - 示例一（GMV / 过滤 + 币种）：[examples/gmv-recon/README.md](examples/gmv-recon/README.md)
 - 示例二（订单 / 列名映射 + 粒度）：[examples/orders-recon/README.md](examples/orders-recon/README.md)
+- 示例三（表格数据块 / 同位置多块）：[examples/blocks-recon/README.md](examples/blocks-recon/README.md)
 - 合成对账基准：[examples/benchmarks/README.md](examples/benchmarks/README.md)
 - PyPI：[pypi.org/project/recon-diff](https://pypi.org/project/recon-diff/)
 - GitHub Release：[v0.4.0](https://github.com/emmy470/recon-diff/releases/tag/v0.4.0)（历史版本：[v0.3.0](https://github.com/emmy470/recon-diff/releases/tag/v0.3.0)、[v0.2.0](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0)、[v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0)）

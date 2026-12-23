@@ -1,0 +1,11 @@
+version: 1
+left:
+  name: BI 日报
+  block: B4
+right:
+  name: 数仓日报
+  block: B4
+key:
+  columns: [id]
+comparison:
+  abs_tolerance: 0.01

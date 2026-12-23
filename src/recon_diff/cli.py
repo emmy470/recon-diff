@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -18,6 +19,7 @@ from recon_diff.compare import run_compare
 from recon_diff.config import apply_config_to_context, load_config, resolve_compare_options
 from recon_diff.errors import ConfigError, ReconError
 from recon_diff.explain import explain_diff, explain_run
+from recon_diff.io.blocks import parse_block_selector
 from recon_diff.io.writers import (
     build_baseline_payload,
     build_multi_payload,
@@ -29,10 +31,21 @@ from recon_diff.io.writers import (
     write_reports,
     write_weekly_reports,
 )
-from recon_diff.multi import MultiResult, parse_multi_inputs, run_multi
+from recon_diff.multi import (
+    MultiBlockResult,
+    MultiResult,
+    parse_multi_inputs,
+    run_multi,
+    run_multi_blocks,
+)
 from recon_diff.report import ReportView, build_report, render_console, render_markdown
 from recon_diff.report.baseline import render_baseline_console, render_baseline_markdown
-from recon_diff.report.multi import render_multi_console, render_multi_markdown
+from recon_diff.report.multi import (
+    render_multi_blocks_console,
+    render_multi_blocks_markdown,
+    render_multi_console,
+    render_multi_markdown,
+)
 from recon_diff.report.weekly import render_weekly_console, render_weekly_markdown
 from recon_diff.weekly import WeeklyResult, parse_weekly_inputs, run_weekly
 
@@ -105,6 +118,26 @@ def _split_columns(raw: str, *, option: str) -> list[str]:
     return columns
 
 
+def _parse_block_column_overrides(specs: Sequence[str], *, option: str) -> dict[str, list[str]]:
+    overrides: dict[str, list[str]] = {}
+    for spec in specs:
+        if "=" not in spec:
+            raise ConfigError(f"{option} 需要 ANCHOR=COL1,COL2 格式，收到: {spec}")
+        anchor_raw, columns_raw = (part.strip() for part in spec.split("=", 1))
+        if not anchor_raw or not columns_raw:
+            raise ConfigError(f"{option} 的 ANCHOR 与列名都不能为空，收到: {spec}")
+        try:
+            selector = parse_block_selector(anchor_raw)
+        except ValueError as exc:
+            raise ConfigError(f"{option} 的 ANCHOR 无效: {exc}") from exc
+        if selector.mode != "cell":
+            raise ConfigError(f"{option} 的 ANCHOR 必须是数据块坐标（如 F2），收到: {anchor_raw}")
+        if selector.canonical in overrides:
+            raise ConfigError(f"{option} 重复指定数据块: {selector.canonical}")
+        overrides[selector.canonical] = _split_columns(columns_raw, option=option)
+    return overrides
+
+
 def _emit_report(view: ReportView, fmt: str) -> None:
     """按 --format 把报告视图输出到标准输出（text / md / json）。"""
     if fmt == "text":
@@ -123,12 +156,23 @@ def _announce_outputs(out_dir: Path) -> None:
     )
 
 
-def _emit_multi(result: MultiResult, fmt: str) -> None:
+def _emit_multi(result: MultiResult | MultiBlockResult, fmt: str) -> None:
     """按 --format 把多方对账结果输出到标准输出（text / md / json）。"""
+    is_blocks = isinstance(result, MultiBlockResult)
     if fmt == "text":
-        render_multi_console(result, console=_out_console())
+        if is_blocks:
+            assert isinstance(result, MultiBlockResult)
+            render_multi_blocks_console(result, console=_out_console())
+        else:
+            assert isinstance(result, MultiResult)
+            render_multi_console(result, console=_out_console())
     elif fmt == "md":
-        typer.echo(render_multi_markdown(result), nl=False)
+        if is_blocks:
+            assert isinstance(result, MultiBlockResult)
+            typer.echo(render_multi_blocks_markdown(result), nl=False)
+        else:
+            assert isinstance(result, MultiResult)
+            typer.echo(render_multi_markdown(result), nl=False)
     else:
         payload = build_multi_payload(result)
         typer.echo(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
@@ -191,6 +235,20 @@ def compare(
         typer.Option(
             "--right-table",
             help="右侧 .duckdb / .ddb 文件中的表或视图名（可写 schema.table）。",
+        ),
+    ] = None,
+    left_block: Annotated[
+        str | None,
+        typer.Option(
+            "--left-block",
+            help="左侧 XLSX/CSV 数据块：auto（默认）/ none / 序号 / A1 坐标（如 C3）。",
+        ),
+    ] = None,
+    right_block: Annotated[
+        str | None,
+        typer.Option(
+            "--right-block",
+            help="右侧 XLSX/CSV 数据块：auto（默认）/ none / 序号 / A1 坐标（如 C3）。",
         ),
     ] = None,
     stream: Annotated[
@@ -270,6 +328,8 @@ def compare(
             right=right,
             left_table=left_table,
             right_table=right_table,
+            left_block=left_block,
+            right_block=right_block,
             engine=engine,
             key=key_columns,
             value=value_columns,
@@ -383,6 +443,34 @@ def multi(
         list[str] | None,
         typer.Option("--sheet", help="XLSX 工作表名或索引，格式 NAME=SHEET（可重复）。"),
     ] = None,
+    blocks: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--block",
+            help="XLSX/CSV 数据块：auto / none / 序号 / A1 坐标，格式 NAME=VALUE（可重复）。",
+        ),
+    ] = None,
+    by_block: Annotated[
+        bool,
+        typer.Option(
+            "--by-block",
+            help="识别各参与方全部数据块，按相同坐标的多块逐一交叉核对（不能与 --block 同用）。",
+        ),
+    ] = False,
+    block_keys: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--block-key",
+            help="按数据块位置覆盖主键列，格式 ANCHOR=COL1,COL2（如 F2=sku，可重复）。",
+        ),
+    ] = None,
+    block_values: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--block-value",
+            help="按数据块位置覆盖值列，格式 ANCHOR=COL1,COL2（如 F2=qty，可重复）。",
+        ),
+    ] = None,
     abs_tolerance: Annotated[
         float, typer.Option("--abs-tolerance", help="绝对容差，例如 0.01。")
     ] = 0.01,
@@ -416,9 +504,20 @@ def multi(
     exit_code = 0
     try:
         fmt_value = _normalize_format(fmt)
-        parsed_inputs = parse_multi_inputs(inputs, tables=tables or [], sheets=sheets or [])
+        parsed_inputs = parse_multi_inputs(
+            inputs,
+            tables=tables or [],
+            sheets=sheets or [],
+            blocks=blocks or [],
+        )
+        if by_block and blocks:
+            raise ConfigError("--by-block 不能与 --block 同时使用")
         key_columns = _split_columns(key, option="--key")
         value_columns = _split_columns(value, option="--value") if value is not None else None
+        if (block_keys or block_values) and not by_block:
+            raise ConfigError("--block-key / --block-value 仅可与 --by-block 同时使用")
+        key_overrides = _parse_block_column_overrides(block_keys or [], option="--block-key")
+        value_overrides = _parse_block_column_overrides(block_values or [], option="--block-value")
         normalize_add = [
             name
             for name, enabled in (
@@ -428,15 +527,28 @@ def multi(
             )
             if enabled
         ]
-        result = run_multi(
-            parsed_inputs,
-            key_columns=key_columns,
-            value_columns=value_columns,
-            abs_tolerance=abs_tolerance,
-            rel_tolerance=rel_tolerance,
-            null_equal=null_equal,
-            normalize=normalize_add,
-        )
+        if by_block:
+            result: MultiResult | MultiBlockResult = run_multi_blocks(
+                parsed_inputs,
+                key_columns=key_columns,
+                value_columns=value_columns,
+                block_key_columns=key_overrides,
+                block_value_columns=value_overrides,
+                abs_tolerance=abs_tolerance,
+                rel_tolerance=rel_tolerance,
+                null_equal=null_equal,
+                normalize=normalize_add,
+            )
+        else:
+            result = run_multi(
+                parsed_inputs,
+                key_columns=key_columns,
+                value_columns=value_columns,
+                abs_tolerance=abs_tolerance,
+                rel_tolerance=rel_tolerance,
+                null_equal=null_equal,
+                normalize=normalize_add,
+            )
         if out is not None:
             write_multi_reports(out, result)
             typer.echo(

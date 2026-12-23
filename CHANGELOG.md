@@ -5,6 +5,30 @@
 
 ## [Unreleased]
 
+### Added
+
+- D25 智能表格数据块识别与同位置多表对比：新增 `src/recon_diff/io/blocks.py`
+  （`parse_block_selector` / `detect_block_regions` / `extract_table_blocks` /
+  `select_table_block`，按整行整列空白切分非空区域，跳过顶部单格标题与未占满宽度的说明行，
+  取占满表格宽度的第一行为表头，记录 1 起始绝对坐标 `anchor` / `start_row` / `start_column` /
+  `end_row` / `end_column` 与块序号）；`io/readers.py` 的 `read_table` 新增 `block` 参数并新增
+  `read_table_blocks`，`LoadedTable` 元信息新增 `block` 字段；XLSX / CSV / TSV 默认
+  `block: auto` 自动定位首个数据块（非 A1 起始、前置空行 / 空列、标题行均可读），
+  `block: none` 保持旧行为；`config.py` 新增 `left.block` / `right.block`；CLI `compare` 新增
+  `--left-block` / `--right-block`；CLI `multi` 新增 `--block NAME=VALUE`、`--by-block`、
+  `--block-key ANCHOR=COLS`、`--block-value ANCHOR=COLS`，按相同坐标的数据块对齐各参与方并报告
+  未对齐数据块（`MultiBlockResult` / `run_multi_blocks` 与对应终端 / Markdown / HTML / JSON 输出）；
+  新增合成示例 `examples/blocks-recon`（非 A1 起始的双数据块 XLSX）与 `tests/test_blocks.py`；
+  `docs/config.md` 新增 3.3 节，`docs/workflows.md` / `docs/workflows.en.md` 新增第 4 节。
+
+### Changed
+
+- 读取层默认启用数据块识别后，带前置空行 / 空列、单格标题行或前置说明行的 XLSX / CSV / TSV 不再报
+  「列名为空 / 字段数不一致」，而是自动定位数据块；A1 起始且第 1 行为表头的原有文件结果保持不变。
+  非 `auto` 的块选择不启用流式引擎，显式 `--stream` 会提示改用 `--no-stream`；Parquet / DuckDB 输入
+  不接受块序号或坐标。CSV / TSV 自动分隔符改为统计前 50 个非空行的单行最大出现次数，避免前置标题行
+  干扰分隔符判断。
+
 ## [0.4.0] - 2026-12-21
 
 ### Added

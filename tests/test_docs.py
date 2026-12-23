@@ -71,6 +71,7 @@ def _markdown_files() -> list[Path]:
         DOCS / "operations.md",
         ROOT / "examples" / "gmv-recon" / "README.md",
         ROOT / "examples" / "orders-recon" / "README.md",
+        ROOT / "examples" / "blocks-recon" / "README.md",
         ROOT / "examples" / "benchmarks" / "README.md",
         *sorted(ARTICLES.glob("*.md")),
     ]

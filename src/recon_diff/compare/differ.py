@@ -634,6 +634,13 @@ def run_compare(options: CompareOptions) -> CompareRun:
     if options.engine == "stream":
         if options.key_mode != "exact":
             raise ConfigError("流式引擎仅支持 exact 主键匹配；fuzzy 请使用 memory 引擎")
+        if options.left_block not in ("auto", "none") or options.right_block not in (
+            "auto",
+            "none",
+        ):
+            raise ConfigError(
+                "流式引擎不支持按序号或坐标选择数据块；请使用 --no-stream（engine: memory）"
+            )
         from recon_diff.compare.streaming import stream_compare
 
         return stream_compare(options)
@@ -647,6 +654,7 @@ def run_compare(options: CompareOptions) -> CompareRun:
         table=options.left_source_table,
         encoding=options.left_encoding,
         delimiter=options.left_delimiter,
+        block=options.left_block,
     )
     right_table = read_table(
         options.right_file,
@@ -654,11 +662,14 @@ def run_compare(options: CompareOptions) -> CompareRun:
         table=options.right_source_table,
         encoding=options.right_encoding,
         delimiter=options.right_delimiter,
+        block=options.right_block,
     )
     return diff_tables(left_table, right_table, options)
 
 
 def _auto_stream_needed(options: CompareOptions) -> bool:
+    if options.left_block != "auto" or options.right_block != "auto":
+        return False
     left = options.left_file
     right = options.right_file
     if left.suffix.lower() not in _STREAMABLE_SUFFIXES:

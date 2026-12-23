@@ -9,6 +9,7 @@ left:
   file: left.csv
   # sheet: 0                # Excel 专用：sheet 名称或 0 起始索引；默认第一个 sheet
   # table: main.orders      # DuckDB 数据库专用（.duckdb / .ddb）：表或视图名，可写 schema.table
+  # block: auto             # XLSX / CSV / TSV 专用：auto | none | 序号（如 2）| A1 坐标（如 C3）
   # encoding: utf-8         # CSV/TSV 专用：默认自动探测 UTF-8 / UTF-8-SIG / GB18030
   # delimiter: ","          # CSV/TSV 专用：默认按扩展名与表头探测
   time_column: created_at

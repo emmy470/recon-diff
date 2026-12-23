@@ -11,13 +11,15 @@ from recon_diff import __version__
 from recon_diff.baseline import BaselineResult
 from recon_diff.errors import DiffResultError, ReconError
 from recon_diff.models import AttributionResult, DiffResult, ExplainContext
-from recon_diff.multi import MultiResult
+from recon_diff.multi import MultiBlockResult, MultiResult
 from recon_diff.report import (
     ReportView,
     render_baseline_html,
     render_baseline_markdown,
     render_html,
     render_markdown,
+    render_multi_blocks_html,
+    render_multi_blocks_markdown,
     render_multi_html,
     render_multi_markdown,
     render_weekly_html,
@@ -138,7 +140,7 @@ def build_result_payload(
     }
 
 
-def build_multi_payload(result: MultiResult) -> dict[str, Any]:
+def build_multi_payload(result: MultiResult | MultiBlockResult) -> dict[str, Any]:
     """构造 multi-result.json 的完整 JSON 结构。"""
     return {
         "schema_version": SCHEMA_VERSION,
@@ -190,7 +192,7 @@ def write_diff_result_json(
     return _write_text(Path(path), text)
 
 
-def write_multi_result_json(path: str | Path, result: MultiResult) -> Path:
+def write_multi_result_json(path: str | Path, result: MultiResult | MultiBlockResult) -> Path:
     """写出 multi-result.json（UTF-8、两空格缩进、末尾换行）。"""
     payload = build_multi_payload(result)
     text = json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n"
@@ -314,7 +316,9 @@ def write_reports(out_dir: str | Path, view: ReportView) -> ReportFiles:
     return files
 
 
-def write_multi_reports(out_dir: str | Path, result: MultiResult) -> MultiReportFiles:
+def write_multi_reports(
+    out_dir: str | Path, result: MultiResult | MultiBlockResult
+) -> MultiReportFiles:
     """把多方对账结果写成 multi-report.md / multi-report.html / multi-result.json。"""
     directory = Path(out_dir)
     try:
@@ -327,8 +331,12 @@ def write_multi_reports(out_dir: str | Path, result: MultiResult) -> MultiReport
         html=directory / MULTI_REPORT_HTML,
         json=directory / MULTI_RESULT_JSON,
     )
-    _write_text(files.markdown, render_multi_markdown(result))
-    _write_text(files.html, render_multi_html(result))
+    if isinstance(result, MultiBlockResult):
+        _write_text(files.markdown, render_multi_blocks_markdown(result))
+        _write_text(files.html, render_multi_blocks_html(result))
+    else:
+        _write_text(files.markdown, render_multi_markdown(result))
+        _write_text(files.html, render_multi_html(result))
     write_multi_result_json(files.json, result)
     return files
 

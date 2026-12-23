@@ -18,9 +18,20 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
+from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
 
 from recon_diff.errors import InputError
+from recon_diff.io.blocks import (
+    BlockSelector,
+    TableBlock,
+    blocks_with_metadata,
+    cell_text,
+    effective_table_blocks,
+    extract_table_blocks,
+    parse_block_selector,
+    select_table_block,
+)
 from recon_diff.io.sources import (
     DUCKDB_SUFFIXES,
     PARQUET_SUFFIXES,
@@ -53,12 +64,24 @@ class LoadedTable:
     bom: bool = False
     table: str | None = None
     total_rows: int | None = None
+    block_index: int | None = None
+    block_count: int | None = None
+    block_start_row: int | None = None
+    block_start_col: int | None = None
+    block_end_row: int | None = None
+    block_end_col: int | None = None
 
     @property
     def row_count(self) -> int:
         if self.total_rows is not None:
             return int(self.total_rows)
         return int(len(self.frame))
+
+    @property
+    def block_anchor(self) -> str | None:
+        if self.block_start_row is None or self.block_start_col is None:
+            return None
+        return f"{get_column_letter(self.block_start_col)}{self.block_start_row}"
 
     def meta(self) -> dict[str, Any]:
         return {
@@ -71,6 +94,19 @@ class LoadedTable:
             "table": self.table,
             "rows": self.row_count,
             "columns": self.columns,
+            "block": (
+                None
+                if self.block_start_row is None or self.block_start_col is None
+                else {
+                    "index": self.block_index,
+                    "count": self.block_count,
+                    "anchor": self.block_anchor,
+                    "start_row": self.block_start_row,
+                    "start_column": self.block_start_col,
+                    "end_row": self.block_end_row,
+                    "end_column": self.block_end_col,
+                }
+            ),
         }
 
 
@@ -100,11 +136,12 @@ def detect_encoding(raw: bytes) -> tuple[str, bool]:
 
 
 def _sniff_delimiter(text_sample: str, default: str) -> str:
-    lines = [line for line in text_sample.splitlines() if line.strip()]
+    lines = [line for line in text_sample.splitlines() if line.strip()][:50]
     if not lines:
         return default
-    header = lines[0]
-    counts = {cand: header.count(cand) for cand in _DELIMITER_CANDIDATES}
+    counts = {
+        cand: max((line.count(cand) for line in lines), default=0) for cand in _DELIMITER_CANDIDATES
+    }
     best = max(_DELIMITER_CANDIDATES, key=lambda cand: counts[cand])
     if counts[best] == 0 or default == best or counts[default] == counts[best]:
         return default
@@ -138,7 +175,7 @@ def _validate_csv_structure(text: str, sep: str, path: Path) -> list[str]:
     return _clean_columns(header, path)
 
 
-def _read_csv_table(path: Path, *, encoding: str | None, delimiter: str | None) -> LoadedTable:
+def _decode_csv(path: Path, *, encoding: str | None) -> tuple[str, str, bool]:
     try:
         raw = path.read_bytes()
     except OSError as exc:
@@ -160,14 +197,11 @@ def _read_csv_table(path: Path, *, encoding: str | None, delimiter: str | None) 
         text = raw.decode(enc)
     except (UnicodeDecodeError, LookupError) as exc:
         raise InputError(f"按编码 {enc} 解码失败: {exc}", path=str(path)) from exc
+    return text, enc, bom
 
-    default_delimiter = "\t" if path.suffix.lower() == ".tsv" else ","
-    sep = delimiter or _sniff_delimiter(text[:65536], default_delimiter)
-    if len(sep) != 1:
-        raise InputError(f"delimiter 必须是单个字符，收到: {sep!r}", path=str(path))
 
+def _read_csv_legacy(path: Path, *, text: str, sep: str, encoding: str, bom: bool) -> LoadedTable:
     columns = _validate_csv_structure(text, sep, path)
-
     try:
         frame = pd.read_csv(
             stdlib_io.StringIO(text),
@@ -188,9 +222,157 @@ def _read_csv_table(path: Path, *, encoding: str | None, delimiter: str | None) 
         columns=[str(col) for col in frame.columns],
         path=str(path),
         format="tsv" if path.suffix.lower() == ".tsv" else "csv",
+        encoding=encoding,
+        delimiter=sep,
+        bom=bom,
+    )
+
+
+def _nonblank_record(row: list[str]) -> bool:
+    return bool(row) and not (len(row) == 1 and row[0].strip() == "")
+
+
+def _all_after_same_width(records: list[tuple[int, list[str]]], start_index: int) -> bool:
+    header_len = len(records[start_index][1])
+    for index in range(start_index + 1, len(records)):
+        row = records[index][1]
+        if not _nonblank_record(row):
+            continue
+        if len(row) != header_len:
+            return False
+    return True
+
+
+def _choose_csv_header(records: list[tuple[int, list[str]]], path: Path) -> int:
+    nonblank = [index for index, (_, row) in enumerate(records) if _nonblank_record(row)]
+    if not nonblank:
+        raise InputError("文件为空（没有表头）", path=str(path))
+    first = nonblank[0]
+    if _all_after_same_width(records, first):
+        return first
+
+    cursor = first
+    while cursor < len(records):
+        row = records[cursor][1]
+        if not _nonblank_record(row) or sum(1 for cell in row if cell.strip()) <= 1:
+            cursor += 1
+            continue
+        break
+    if cursor > first and cursor < len(records) and len(records[cursor][1]) >= 2:
+        header_len = len(records[cursor][1])
+        for index in range(cursor + 1, len(records)):
+            line_num, row = records[index]
+            if not _nonblank_record(row):
+                continue
+            if len(row) != header_len:
+                raise InputError(
+                    f"第 {line_num} 行有 {len(row)} 个字段，与表头 {header_len} 列不一致",
+                    path=str(path),
+                )
+        return cursor
+
+    header = records[first][1]
+    header_len = len(header)
+    for index in range(first + 1, len(records)):
+        line_num, row = records[index]
+        if not _nonblank_record(row):
+            continue
+        if len(row) != header_len:
+            raise InputError(
+                f"第 {line_num} 行有 {len(row)} 个字段，与表头 {header_len} 列不一致",
+                path=str(path),
+            )
+    return first
+
+
+def _read_csv_table(
+    path: Path,
+    *,
+    encoding: str | None,
+    delimiter: str | None,
+    block_selector: BlockSelector,
+) -> LoadedTable:
+    text, enc, bom = _decode_csv(path, encoding=encoding)
+
+    default_delimiter = "\t" if path.suffix.lower() == ".tsv" else ","
+    sep = delimiter or _sniff_delimiter(text[:65536], default_delimiter)
+    if len(sep) != 1:
+        raise InputError(f"delimiter 必须是单个字符，收到: {sep!r}", path=str(path))
+
+    if block_selector.mode == "none":
+        return _read_csv_legacy(path, text=text, sep=sep, encoding=enc, bom=bom)
+
+    try:
+        reader = csv.reader(stdlib_io.StringIO(text), delimiter=sep)
+        records: list[tuple[int, list[str]]] = []
+        for row in reader:
+            records.append((reader.line_num, row))
+    except csv.Error as exc:
+        raise InputError(f"CSV 解析失败: {exc}", path=str(path)) from exc
+
+    header_index = _choose_csv_header(records, path)
+    header = records[header_index][1]
+    width = len(header)
+    data_records = [
+        (index, line_num, row)
+        for index, (line_num, row) in enumerate(records)
+        if index > header_index and _nonblank_record(row)
+    ]
+    for _index, line_num, row in data_records:
+        if len(row) != width:
+            raise InputError(
+                f"第 {line_num} 行有 {len(row)} 个字段，与表头 {width} 列不一致",
+                path=str(path),
+            )
+
+    all_rows = [header] + [row for _index, _line_num, row in data_records]
+    occupied_cols = [
+        column for column in range(width) if any(row[column].strip() for row in all_rows)
+    ]
+    if occupied_cols:
+        first_col, last_col = occupied_cols[0], occupied_cols[-1]
+    else:
+        first_col, last_col = 0, width - 1
+    anchor = f"{get_column_letter(first_col + 1)}{header_index + 1}"
+    if block_selector.mode == "index" and block_selector.index != 1:
+        raise InputError(
+            f"CSV / TSV 仅识别到 1 个数据块（{anchor}），序号 {block_selector.index} 超出范围",
+            path=str(path),
+        )
+    if block_selector.mode == "cell":
+        assert block_selector.row is not None and block_selector.column is not None
+        if (block_selector.row, block_selector.column) != (
+            header_index + 1,
+            first_col + 1,
+        ):
+            raise InputError(
+                f"未找到坐标 {block_selector.canonical} 的数据块（可用数据块：{anchor}）",
+                path=str(path),
+            )
+    columns = _clean_columns(header[first_col : last_col + 1], path)
+    row_values = [
+        [row[column] for column in range(first_col, last_col + 1)]
+        for _index, _line_num, row in data_records
+    ]
+    if row_values:
+        frame = pd.DataFrame(row_values, columns=columns, dtype=str)
+    else:
+        frame = pd.DataFrame({column: [] for column in columns}, dtype=str)
+    end_row = data_records[-1][0] + 1 if data_records else header_index + 1
+    return LoadedTable(
+        frame=frame.reset_index(drop=True),
+        columns=[str(col) for col in columns],
+        path=str(path),
+        format="tsv" if path.suffix.lower() == ".tsv" else "csv",
         encoding=enc,
         delimiter=sep,
         bom=bom,
+        block_index=1,
+        block_count=1,
+        block_start_row=header_index + 1,
+        block_start_col=first_col + 1,
+        block_end_row=end_row,
+        block_end_col=last_col + 1,
     )
 
 
@@ -216,7 +398,9 @@ def _resolve_sheet(
     return sheet, sheet_names
 
 
-def _read_excel_table(path: Path, *, sheet: str | int | None) -> LoadedTable:
+def _read_excel_grid(
+    path: Path, *, sheet: str | int | None
+) -> tuple[str, list[str], list[list[str]]]:
     try:
         excel = pd.ExcelFile(path, engine="openpyxl")
     except (OSError, ValueError, KeyError, zipfile.BadZipFile, InvalidFileException) as exc:
@@ -239,19 +423,128 @@ def _read_excel_table(path: Path, *, sheet: str | int | None) -> LoadedTable:
 
     if raw_frame.empty:
         raise InputError(f"工作表 '{sheet_name}' 为空", path=str(path))
-    header = [cell for cell in raw_frame.iloc[0].tolist()]
-    columns = _clean_columns(header, path)
-    frame = raw_frame.iloc[1:].copy()
-    frame.columns = columns
-    frame = frame.fillna("").reset_index(drop=True)
+    grid = [
+        [cell_text(value) for value in row] for row in raw_frame.itertuples(index=False, name=None)
+    ]
+    return sheet_name, sheet_names, grid
+
+
+def _loaded_from_block(
+    path: Path,
+    *,
+    block: TableBlock,
+    sheet_name: str | None,
+    sheet_names: list[str],
+    index: int | None,
+    count: int | None,
+    format: str = "xlsx",
+) -> LoadedTable:
     return LoadedTable(
-        frame=frame,
+        frame=block.frame.copy(deep=True).reset_index(drop=True),
+        columns=list(block.columns),
+        path=str(path),
+        format=format,
+        sheet=sheet_name,
+        sheets=sheet_names,
+        block_index=index,
+        block_count=count,
+        block_start_row=block.header_row,
+        block_start_col=block.start_col,
+        block_end_row=block.end_row,
+        block_end_col=block.end_col,
+    )
+
+
+def _legacy_excel_table(
+    path: Path, *, sheet_name: str, sheet_names: list[str], grid: list[list[str]]
+) -> LoadedTable:
+    header = list(grid[0])
+    columns = _clean_columns(header, path)
+    rows = grid[1:]
+    if rows:
+        frame = pd.DataFrame(rows, columns=columns, dtype=str)
+    else:
+        frame = pd.DataFrame({column: [] for column in columns}, dtype=str)
+    return LoadedTable(
+        frame=frame.reset_index(drop=True),
         columns=columns,
         path=str(path),
         format="xlsx",
         sheet=sheet_name,
         sheets=sheet_names,
     )
+
+
+def _select_effective_block(
+    blocks: list[TableBlock],
+    errors: list[InputError],
+    selector: BlockSelector,
+    *,
+    path: Path,
+    label: str,
+) -> tuple[TableBlock, int, int]:
+    chosen = select_table_block(
+        blocks,
+        selector,
+        path=str(path),
+        label=label,
+        errors=errors,
+    )
+    effective = effective_table_blocks(blocks)
+    for index, block in enumerate(effective, start=1):
+        if block is chosen:
+            return block, index, len(effective)
+    raise InputError("数据块选择失败", path=str(path))
+
+
+def _read_excel_table(
+    path: Path, *, sheet: str | int | None, block_selector: BlockSelector
+) -> LoadedTable:
+    sheet_name, sheet_names, grid = _read_excel_grid(path, sheet=sheet)
+    if block_selector.mode == "none":
+        return _legacy_excel_table(path, sheet_name=sheet_name, sheet_names=sheet_names, grid=grid)
+    blocks, errors = extract_table_blocks(grid, path=str(path))
+    chosen, index, count = _select_effective_block(
+        blocks,
+        errors,
+        block_selector,
+        path=path,
+        label=f"工作表 '{sheet_name}'",
+    )
+    return _loaded_from_block(
+        path,
+        block=chosen,
+        sheet_name=sheet_name,
+        sheet_names=sheet_names,
+        index=index,
+        count=count,
+    )
+
+
+def _read_excel_blocks(path: Path, *, sheet: str | int | None) -> list[LoadedTable]:
+    sheet_name, sheet_names, grid = _read_excel_grid(path, sheet=sheet)
+    blocks, errors = extract_table_blocks(grid, path=str(path))
+    entries = blocks_with_metadata(blocks)
+    if not entries:
+        if errors:
+            raise errors[0]
+        raise InputError(
+            f"工作表 '{sheet_name}' 未识别到表格数据块（仅有空单元格、标题或说明行）",
+            path=str(path),
+        )
+    tables: list[LoadedTable] = []
+    for index, count, block in entries:
+        tables.append(
+            _loaded_from_block(
+                path,
+                block=block,
+                sheet_name=sheet_name,
+                sheet_names=sheet_names,
+                index=index,
+                count=count,
+            )
+        )
+    return tables
 
 
 def _read_duckdb_table(path: Path, *, table: str | None) -> LoadedTable:
@@ -271,15 +564,7 @@ def _read_duckdb_table(path: Path, *, table: str | None) -> LoadedTable:
     )
 
 
-def read_table(
-    path: str | Path,
-    *,
-    sheet: str | int | None = None,
-    encoding: str | None = None,
-    delimiter: str | None = None,
-    table: str | None = None,
-) -> LoadedTable:
-    """读取 CSV / TSV / XLSX / Parquet / DuckDB 为字符串 DataFrame。"""
+def _validate_source_path(path: str | Path, table: str | None) -> tuple[Path, str]:
     file_path = Path(path)
     if not file_path.exists():
         raise InputError("文件不存在", path=str(file_path))
@@ -294,8 +579,64 @@ def read_table(
         )
     if table is not None and suffix not in DUCKDB_SUFFIXES:
         raise InputError("table 仅适用于 .duckdb / .ddb 文件", path=str(file_path))
+    return file_path, suffix
+
+
+def read_table(
+    path: str | Path,
+    *,
+    sheet: str | int | None = None,
+    encoding: str | None = None,
+    delimiter: str | None = None,
+    table: str | None = None,
+    block: str | int | None = None,
+) -> LoadedTable:
+    """读取 CSV / TSV / XLSX / Parquet / DuckDB 为字符串 DataFrame。
+
+    ``block`` 控制非 A1 起始表格的读取：默认 ``auto`` 自动识别首个数据块；
+    ``none`` 关闭识别并沿用首行表头 / A1 起始；也可传 1 起始块序号或 ``C3`` 坐标。
+    """
+    file_path, suffix = _validate_source_path(path, table)
+    try:
+        selector = parse_block_selector(block)
+    except ValueError as exc:
+        raise InputError(str(exc), path=str(file_path)) from exc
     if suffix == ".xlsx":
-        return _read_excel_table(file_path, sheet=sheet)
+        return _read_excel_table(file_path, sheet=sheet, block_selector=selector)
     if suffix in PARQUET_SUFFIXES or suffix in DUCKDB_SUFFIXES:
+        if selector.mode not in ("auto", "none"):
+            raise InputError(
+                "block 数据块选择仅适用于 .csv / .tsv / .xlsx 文件",
+                path=str(file_path),
+            )
         return _read_duckdb_table(file_path, table=table)
-    return _read_csv_table(file_path, encoding=encoding, delimiter=delimiter)
+    return _read_csv_table(
+        file_path,
+        encoding=encoding,
+        delimiter=delimiter,
+        block_selector=selector,
+    )
+
+
+def read_table_blocks(
+    path: str | Path,
+    *,
+    sheet: str | int | None = None,
+    encoding: str | None = None,
+    delimiter: str | None = None,
+    table: str | None = None,
+) -> list[LoadedTable]:
+    """读取文件中的全部有效数据块（按从上到下、从左到右排序）。"""
+    file_path, suffix = _validate_source_path(path, table)
+    if suffix == ".xlsx":
+        return _read_excel_blocks(file_path, sheet=sheet)
+    if suffix in PARQUET_SUFFIXES or suffix in DUCKDB_SUFFIXES:
+        return [_read_duckdb_table(file_path, table=table)]
+    return [
+        _read_csv_table(
+            file_path,
+            encoding=encoding,
+            delimiter=delimiter,
+            block_selector=BlockSelector(mode="auto", raw="auto"),
+        )
+    ]

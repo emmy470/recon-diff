@@ -1,6 +1,6 @@
 # 多方对账、基线对比与周报（v0.4）
 
-本页说明 `recon-diff` v0.4 新增的三个周期化对账子命令：`multi`（A/B/C 多方交叉核对）、`baseline`（两份差异结果的基线对比）与 `weekly`（多快照周报）。三个命令都只读写本机文件，不联网、不执行任意 SQL；标准输出支持 `--format text | md | json`，`--out DIR` 写出对应报告。
+本页说明 `recon-diff` v0.4 新增的三个周期化对账子命令：`multi`（A/B/C 多方交叉核对）、`baseline`（两份差异结果的基线对比）与 `weekly`（多快照周报），以及 v0.5 的表格数据块识别与同位置多块对比。所有命令都只读写本机文件，不联网、不执行任意 SQL；标准输出支持 `--format text | md | json`，`--out DIR` 写出对应报告。
 
 ## 1. 多方对账：`recon-diff multi`
 
@@ -104,3 +104,52 @@ recon-diff weekly --dir exports/weekly --out out/weekly
 - 标准输出：`--format text` 打印摘要、概览、快照概览、相邻期变化、最新一期新增差异（默认最多 10 项）、高频差异（默认最多 10 项）与归因规则累计；`md` / `json` 分别输出 Markdown 与 `weekly-result.json` 同构负载。
 - `--out DIR` 写出 `weekly-report.md`、`weekly-report.html`（单文件内联样式、零外链）与 `weekly-result.json`（`schema_version: 1`、`weekly_result`）。Markdown / HTML 中最新一期新增差异与高频差异最多显示前 20 项，完整清单在 `weekly-result.json`。
 - 退出码：`0` = 所有相邻期都没有新增差异（允许持续差异与已解决差异）；`1` = 至少一对相邻期存在新增差异；`2` = 参数、输入或口径兼容性错误。周报门禁关注「整周是否出现过新增差异」，因此即使最后一期没有新增，只要周内某相邻期出现过新增也会返回 `1`。
+
+## 4. 表格数据块与同位置多表对比（v0.5）
+
+实际拿到的报表未必从第 1 行、第 1 列开始放数据：上方可能有标题 / 说明行，左侧可能留空列，一张工作表里还可能上下 / 左右放多个数据块。v0.5 起 `compare` 与 `multi` 读取 XLSX / CSV / TSV 时默认自动识别数据块，并支持按坐标或序号指定数据块；`multi --by-block` 还可以只在**同位置数据块**之间做多表对比。
+
+### 4.1 自动识别规则
+
+- 被整行空白或整列空白分隔的连续非空区域视为不同数据块；只占一个单元格的标题 / 说明区域不构成数据块。
+- 每个块顶部未占满表格宽度的标题 / 说明行会被跳过，取块内第一行跨度 ≥ 最宽行 90% 的行作为表头（最多向下检查前 8 个非空行）。
+- 块坐标使用 1 起始的 Excel 绝对坐标：`anchor` 是表头行 + 起始列（如 `B4`），元信息同时记录 `start_row` / `start_column` / `end_row` / `end_column`、`index` 与 `count`。
+- 有效数据块优先选择含数据行的块；只有表头的块仅在整张表都没有数据行时参与选择。空列名、占位列名与重复列名仍直接报错并给出可用块坐标。
+
+块选择器 `block` 的取值：`auto`（默认，首个含数据行的块）、`none`（关闭识别，沿用第 1 行表头 / A1 起始）、正整数序号（按表头行从上到下、起始列从左到右）或 A1 坐标（如 `F4`，必须正好命中某个块的表头行与起始列）。
+
+### 4.2 `compare`：分别选择左右数据块
+
+```powershell
+recon-diff compare `
+  --left examples/blocks-recon/left.xlsx `
+  --right examples/blocks-recon/right.xlsx `
+  --left-block F4 --right-block F4 `
+  --key sku --value qty `
+  --out out/blocks
+```
+
+- 命令行用 `--left-block` / `--right-block`，配置文件用 `left.block` / `right.block`；命令行优先。取值同样支持 `auto` / `none` / 序号 / A1 坐标。
+- 默认 `auto` 会跳过标题行与前置空列，直接读首个数据块；旧版 A1 起始且第 1 行为表头的文件结果不变。
+- 序号或坐标选择属于内存引擎能力：非 `auto` 的块选择不会触发流式引擎，显式 `--stream` 会以退出码 `2` 报错并提示改用 `--no-stream`；Parquet / DuckDB 输入不接受块序号或坐标。
+
+### 4.3 `multi`：按同位置数据块交叉核对
+
+```powershell
+recon-diff multi `
+  --input "BI=examples/blocks-recon/left.xlsx" `
+  --input "DW=examples/blocks-recon/right.xlsx" `
+  --key id `
+  --by-block `
+  --block-key F4=sku `
+  --block-value F4=qty `
+  --out out/blocks-multi
+```
+
+- `--block NAME=VALUE`：为单个参与方选择数据块（`auto` / `none` / 序号 / A1 坐标），适用于只核对某一方某个块的场景；不能与 `--by-block` 同时使用。
+- `--by-block`：识别每个参与方的全部数据块，按**表头行与起始列完全相同的绝对坐标**配对；只有所有参与方都存在的同位置块才会进入比较。
+- 不同位置的块即使表头与列完全相同也不会被强行配对；只在部分参与方出现的块写入「未对齐数据块」（列明已有方与缺少方），并使整体存在差异（退出码 `1`）；若没有任何一个位置被所有参与方同时拥有，则以退出码 `2` 报错并列出各方识别到的块坐标。
+- 默认所有块共用全局 `--key` / `--value`；不同位置的表结构不同时，用 `--block-key ANCHOR=COL1,COL2` 与 `--block-value ANCHOR=COL1,COL2` 按块覆盖（ANCHOR 必须是 A1 坐标，如 `F4=sku`），未覆盖的块继续使用全局列。若某块缺少主键列，以退出码 `2` 报错并指出具体数据块坐标。
+- 报告与 `multi-result.json` 增加 `mode: "by_block"`、`blocks[]`（每个同位置块独立的 `MultiResult`）与 `unmatched_blocks[]`；退出码口径不变：`0` 全部一致且无未对齐块、`1` 存在部分缺失 / 值冲突 / 未对齐块、`2` 参数或输入错误。
+
+口径提示：同位置块对齐使用绝对坐标，不因某一方缺少前置空行 / 空列而自动平移；若两方报表的整体偏移不同，请先用 `--left-block` / `--right-block`（或对参与方用 `--block`）分别选中要比较的块。完整可复算示例见 [examples/blocks-recon/README.md](../examples/blocks-recon/README.md)，选择器与元信息细节见 [config.md](config.md) 第 3.3 节。
