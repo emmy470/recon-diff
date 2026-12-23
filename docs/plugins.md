@@ -13,8 +13,7 @@
 from recon_diff.models import DiffItem, ExplainContext, Explanation
 
 
-def my_rule(items: list[DiffItem], context: ExplainContext) -> list[Explanation]:
-    ...
+def my_rule(items: list[DiffItem], context: ExplainContext) -> list[Explanation]: ...
 ```
 
 在插件包的 `pyproject.toml` 中声明：

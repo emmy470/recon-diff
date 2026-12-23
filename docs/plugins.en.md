@@ -13,8 +13,7 @@ Since v0.5.0, `recon-diff` lets third-party packages plug attribution rules in t
 from recon_diff.models import DiffItem, ExplainContext, Explanation
 
 
-def my_rule(items: list[DiffItem], context: ExplainContext) -> list[Explanation]:
-    ...
+def my_rule(items: list[DiffItem], context: ExplainContext) -> list[Explanation]: ...
 ```
 
 Declare it in the plugin package's `pyproject.toml`:
