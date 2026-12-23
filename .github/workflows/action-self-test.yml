@@ -56,6 +56,102 @@ jobs:
               assert path.is_file() and path.stat().st_size > 0, (name, path)
           assert "两表无差异" in report.read_text(encoding="utf-8")
 
+  multi-mode-commands:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: multi
+        uses: ./
+        with:
+          command: multi
+          inputs: |
+            BI=examples/blocks-recon/left.xlsx
+            DW=examples/blocks-recon/right.xlsx
+          key: id
+          by_block: "true"
+          block_key: F4=sku
+          block_value: F4=qty
+          out_dir: out-multi
+          comment: "false"
+          fail_on: never
+          upload_artifacts: "false"
+
+      - id: snapshot
+        uses: ./
+        with:
+          left: examples/gmv-recon/left.csv
+          right: examples/gmv-recon/right.csv
+          config: examples/gmv-recon/config.yaml
+          out_dir: out-snapshot
+          comment: "false"
+          fail_on: never
+          upload_artifacts: "false"
+
+      - id: baseline
+        uses: ./
+        with:
+          command: baseline
+          previous: out-snapshot/diff-result.json
+          current: out-snapshot/diff-result.json
+          out_dir: out-baseline
+          comment: "false"
+          fail_on: never
+          upload_artifacts: "false"
+
+      - id: weekly
+        uses: ./
+        with:
+          command: weekly
+          inputs: |
+            W1=out-snapshot/diff-result.json
+            W2=out-snapshot/diff-result.json
+          out_dir: out-weekly
+          comment: "false"
+          fail_on: never
+          upload_artifacts: "false"
+
+      - id: batch
+        uses: ./
+        with:
+          command: batch
+          batch_file: examples/batch-recon/batch.yaml
+          out_dir: out-batch
+          comment: "false"
+          fail_on: never
+          upload_artifacts: "false"
+
+      - name: Assert multi-mode reports
+        shell: python
+        run: |
+          from pathlib import Path
+
+          expectations = {
+              "out-multi/multi-report.md": ("按同位置数据块", "F4", "B4"),
+              "out-baseline/baseline-report.md": ("基线对比报告", "持续差异"),
+              "out-weekly/weekly-report.md": ("周报：", "W2"),
+              "out-batch/batch-report.md": ("批量对账", "GMV 归因对账"),
+          }
+          for raw_path, fragments in expectations.items():
+              path = Path(raw_path)
+              assert path.is_file() and path.stat().st_size > 0, path
+              text = path.read_text(encoding="utf-8")
+              for fragment in fragments:
+                  assert fragment in text, (path, fragment)
+          for name in (
+              "multi-report.html",
+              "multi-result.json",
+          ):
+              path = Path("out-multi") / name
+              assert path.is_file() and path.stat().st_size > 0, path
+          for folder, name in (
+              ("out-baseline", "baseline-result.json"),
+              ("out-weekly", "weekly-result.json"),
+              ("out-batch", "batch-result.json"),
+          ):
+              path = Path(folder) / name
+              assert path.is_file() and path.stat().st_size > 0, path
+
   expected-difference:
     runs-on: ubuntu-latest
     steps:

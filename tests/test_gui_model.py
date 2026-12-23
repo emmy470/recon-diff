@@ -13,13 +13,25 @@ from recon_diff.gui_dashboard import (
 )
 from recon_diff.gui_model import (
     MAX_VISIBLE_ITEMS,
+    BaselineRequest,
     CompareRequest,
     GuiController,
+    MultiRequest,
+    WeeklyRequest,
+    baseline_markdown,
+    build_baseline_files,
     build_compare_options,
     build_explanation_rows,
+    build_multi_options,
+    build_weekly_inputs,
     explanation_detail,
     filter_items,
     item_detail,
+    multi_markdown,
+    summarize_baseline,
+    summarize_multi,
+    summarize_weekly,
+    weekly_markdown,
     write_template,
 )
 
@@ -375,6 +387,214 @@ class TestTemplate:
         write_template(target, overwrite=True)
         with pytest.raises(ConfigError, match="目标路径是目录"):
             write_template(tmp_path)
+
+
+class TestBlockAndMultiModes:
+    def test_compare_block_selectors_are_passed_to_options(self) -> None:
+        options = build_compare_options(_gmv_request(left_block=" C3 ", right_block="none"))
+        assert (options.left_block, options.right_block) == ("C3", "none")
+        defaults = build_compare_options(_gmv_request(left_block=" ", right_block=""))
+        assert (defaults.left_block, defaults.right_block) == ("auto", "auto")
+
+    def test_multi_plain_run_summary_and_export(self, tmp_path: Path) -> None:
+        left = tmp_path / "left.csv"
+        right = tmp_path / "right.csv"
+        left.write_text("id,amount\nA1,10\nA2,20\n", encoding="utf-8")
+        right.write_text("id,amount\nA1,10\nA2,25\n", encoding="utf-8")
+        controller = GuiController()
+        result = controller.run_multi(
+            MultiRequest(
+                inputs=f"BI={left};DW={right}",
+                key="id",
+                value="amount",
+                abs_tolerance="0.01",
+            )
+        )
+        assert controller.mode == "multi"
+        assert controller.has_result is True
+        assert controller.view is None
+        assert (
+            result.total_keys,
+            result.agree_keys,
+            result.missing_keys,
+            result.conflict_keys,
+        ) == (
+            2,
+            1,
+            0,
+            1,
+        )
+        summary = summarize_multi(result)
+        assert summary.mode == "multi"
+        assert summary.card_titles[0] == "问题主键"
+        assert summary.card_values[:5] == ("1", "1", "0", "1", "2")
+        assert "冲突 1" in summary.health
+        assert "1 项问题" in summary.status
+        assert "# 多方对账报告" in multi_markdown(result)
+        files = controller.export_current(tmp_path / "out")
+        assert files.markdown.is_file()
+        assert files.html.is_file()
+        assert files.json.is_file()
+        assert controller.last_export == files
+        assert files.markdown.name == "multi-report.md"
+
+    def test_multi_by_block_uses_same_position_blocks(self, tmp_path: Path) -> None:
+        blocks = ROOT / "examples" / "blocks-recon"
+        controller = GuiController()
+        result = controller.run_multi(
+            MultiRequest(
+                inputs=f"BI={blocks / 'left.xlsx'};DW={blocks / 'right.xlsx'}",
+                key="id",
+                by_block=True,
+                block_key="F4=sku",
+                block_value="F4=qty",
+            )
+        )
+        assert type(result).__name__ == "MultiBlockResult"
+        assert (
+            result.total_keys,
+            result.agree_keys,
+            result.missing_keys,
+            result.conflict_keys,
+        ) == (
+            6,
+            2,
+            2,
+            2,
+        )
+        assert len(result.blocks) == 2
+        assert len(result.unmatched_blocks) == 0
+        summary = summarize_multi(result)
+        assert summary.title == "同位置数据块多方对账完成"
+        assert summary.card_titles[4] == "同位置数据块"
+        assert summary.card_values == ("4", "0", "2", "2", "2", "2/6")
+        assert "对齐 2 个位置" in summary.health
+        markdown = multi_markdown(result)
+        assert "按同位置数据块" in markdown
+        assert "F4" in markdown
+        files = controller.export_current(tmp_path / "out-blocks")
+        assert files.markdown.is_file()
+        assert controller.last_export == files
+
+    @pytest.mark.parametrize(
+        ("request_kwargs", "message"),
+        [
+            ({"inputs": "", "key": "id"}, "multi 至少需要 2 个 --input"),
+            ({"inputs": "A=a.csv\nB=b.csv", "key": ""}, "多方对账需要主键列"),
+            (
+                {
+                    "inputs": "A=a.csv\nB=b.csv",
+                    "key": "id",
+                    "by_block": True,
+                    "blocks": "A=F4",
+                },
+                "不能与指定数据块同时使用",
+            ),
+            (
+                {"inputs": "A=a.csv\nB=b.csv", "key": "id", "block_key": "F4=sku"},
+                "仅可与「按数据块对账」同时使用",
+            ),
+            (
+                {"inputs": "A=a.csv\nB=b.csv", "key": "id", "abs_tolerance": "abc"},
+                "绝对容差必须是数值",
+            ),
+        ],
+    )
+    def test_multi_validation_errors(self, request_kwargs: dict[str, object], message: str) -> None:
+        with pytest.raises(ConfigError, match=message):
+            build_multi_options(MultiRequest(**request_kwargs))  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize(
+        ("block_key", "message"),
+        [
+            ("F4", "需要 ANCHOR=COL1,COL2 格式"),
+            ("auto=id", "ANCHOR 必须是数据块坐标"),
+            ("F4=sku;F4=qty", "重复指定数据块"),
+        ],
+    )
+    def test_multi_block_override_validation(self, block_key: str, message: str) -> None:
+        with pytest.raises(ConfigError, match=message):
+            build_multi_options(
+                MultiRequest(
+                    inputs="A=a.csv\nB=b.csv",
+                    key="id",
+                    by_block=True,
+                    block_key=block_key,
+                )
+            )
+
+
+class TestBaselineAndWeeklyModes:
+    def _snapshot(self, tmp_path: Path, name: str = "snap") -> Path:
+        controller, _ = _run_gmv()
+        files = controller.export(tmp_path / name)
+        return files.json
+
+    def test_baseline_run_summary_and_export(self, tmp_path: Path) -> None:
+        snapshot = self._snapshot(tmp_path)
+        controller = GuiController()
+        result = controller.run_baseline(
+            BaselineRequest(previous=str(snapshot), current=str(snapshot))
+        )
+        assert controller.mode == "baseline"
+        assert controller.has_result is True
+        assert len(result.new_entries) == 0
+        assert len(result.persistent_entries) == 6
+        assert result.has_new_differences is False
+        summary = summarize_baseline(result)
+        assert summary.card_titles[0] == "当前差异数"
+        assert summary.card_values[:4] == ("6", "0", "0", "0")
+        assert "无新增差异" in summary.status
+        assert "# 基线对比报告" in baseline_markdown(result)
+        files = controller.export_current(tmp_path / "out-baseline")
+        assert files.markdown.name == "baseline-report.md"
+        assert files.html.is_file() and files.json.is_file()
+        assert controller.last_export == files
+
+    def test_baseline_validation(self, tmp_path: Path) -> None:
+        with pytest.raises(ConfigError, match="请选择旧快照文件"):
+            build_baseline_files(BaselineRequest(current="c.json"))
+        previous = tmp_path / "p.json"
+        previous.write_text("{}", encoding="utf-8")
+        with pytest.raises(ConfigError, match="新快照文件不存在"):
+            build_baseline_files(
+                BaselineRequest(previous=str(previous), current=str(tmp_path / "c.json"))
+            )
+
+    def test_weekly_run_from_inputs_and_summary(self, tmp_path: Path) -> None:
+        snapshot = self._snapshot(tmp_path)
+        controller = GuiController()
+        result = controller.run_weekly(WeeklyRequest(inputs=f"W1={snapshot};W2={snapshot}"))
+        assert controller.mode == "weekly"
+        assert result.snapshot_count == 2
+        assert result.new_total == 0
+        summary = summarize_weekly(result)
+        assert summary.card_titles[0] == "最新差异数"
+        assert summary.card_values[0] == "6"
+        assert "W1 → W2" in summary.meta
+        assert "无新增差异" in summary.status
+        assert "# 周报：" in weekly_markdown(result)
+        files = controller.export_current(tmp_path / "out-weekly")
+        assert files.markdown.name == "weekly-report.md"
+        assert files.json.is_file()
+
+    def test_weekly_directory_scan_and_validation(self, tmp_path: Path) -> None:
+        snapshot = self._snapshot(tmp_path)
+        snapshots = tmp_path / "snapshots"
+        for label in ("week-1", "week-2"):
+            folder = snapshots / label
+            folder.mkdir(parents=True)
+            (folder / "diff-result.json").write_bytes(snapshot.read_bytes())
+        inputs = build_weekly_inputs(WeeklyRequest(directory=str(snapshots)))
+        assert [item.label for item in inputs] == ["week-1", "week-2"]
+        controller = GuiController()
+        result = controller.run_weekly(WeeklyRequest(directory=str(snapshots)))
+        assert result.snapshot_count == 2
+        assert "week-1" in summarize_weekly(result).meta
+        with pytest.raises(ConfigError, match="周报至少需要 2 份"):
+            build_weekly_inputs(WeeklyRequest(inputs=f"W1={snapshot}"))
+        with pytest.raises(ConfigError, match="快照目录不存在"):
+            build_weekly_inputs(WeeklyRequest(directory=str(tmp_path / "missing")))
 
 
 class TestDashboardHelpers:

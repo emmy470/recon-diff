@@ -15,9 +15,10 @@ from threading import Thread
 from time import monotonic
 from tkinter import filedialog, messagebox, ttk
 from tkinter import font as tkfont
-from typing import Literal, TypeVar
+from typing import Literal, TypeVar, cast
 
 from recon_diff import __version__
+from recon_diff.baseline import BaselineResult
 from recon_diff.errors import ReconError
 from recon_diff.gui_dashboard import (
     ACCENT_COLOR,
@@ -34,20 +35,33 @@ from recon_diff.gui_dashboard import (
 )
 from recon_diff.gui_model import (
     ALL_KINDS,
+    CARD_KEYS,
     KIND_FILTER_LABELS,
     MAX_VISIBLE_ITEMS,
+    BaselineRequest,
     CompareRequest,
     DetailContent,
     ExplanationRow,
     GuiController,
+    ModeSummary,
+    MultiRequest,
+    WeeklyRequest,
+    baseline_markdown,
     build_explanation_rows,
     explanation_detail,
     filter_items,
     item_detail,
+    multi_markdown,
+    summarize_baseline,
+    summarize_multi,
+    summarize_weekly,
+    weekly_markdown,
     write_template,
 )
+from recon_diff.multi import MultiBlockResult, MultiResult
 from recon_diff.report import ReportView
 from recon_diff.report.common import ReportItem
+from recon_diff.weekly import WeeklyResult
 
 BACKGROUND = "#eef3f6"
 SURFACE = "#ffffff"
@@ -69,6 +83,53 @@ KIND_LABELS = (
     KIND_FILTER_LABELS["changed"],
 )
 KIND_BY_LABEL = {label: kind for kind, label in KIND_FILTER_LABELS.items()}
+MODE_LABELS: dict[str, str] = {
+    "compare": "双表对比",
+    "multi": "多方对比",
+    "baseline": "基线对比",
+    "weekly": "周报汇总",
+}
+MODE_BY_LABEL = {label: mode for mode, label in MODE_LABELS.items()}
+MODE_ORDER: tuple[str, ...] = ("compare", "multi", "baseline", "weekly")
+MODE_HINTS: dict[str, str] = {
+    "compare": "双表对比：按主键对齐两份报表，自动识别表格数据块并给出归因。",
+    "multi": "多方对比：2 方及以上报表按主键交叉核对；勾选「按数据块对账」后按相同坐标的数据块对齐。",
+    "baseline": "基线对比：比较两份 diff-result.json 快照，输出新增 / 已解决 / 持续差异。",
+    "weekly": "周报汇总：汇总至少 2 份 diff-result.json 快照，输出现状、相邻期变化与规则累计。",
+}
+MODE_RUN_LABELS: dict[str, str] = {
+    "compare": "开始对账  F5",
+    "multi": "开始多方对账  F5",
+    "baseline": "开始基线对比  F5",
+    "weekly": "生成周报  F5",
+}
+MODE_RUNNING_TEXT: dict[str, str] = {
+    "compare": "正在对账…",
+    "multi": "正在多方对账…",
+    "baseline": "正在对比基线…",
+    "weekly": "正在汇总周报…",
+}
+MODE_FAIL_LABELS: dict[str, str] = {
+    "compare": "对账失败",
+    "multi": "多方对账失败",
+    "baseline": "基线对比失败",
+    "weekly": "周报汇总失败",
+}
+MODE_READY_TEXT: dict[str, str] = {
+    "compare": "就绪 · F5 开始对账，Ctrl+E 导出报告",
+    "multi": "就绪 · 选择参与方并设置主键后按 F5 开始多方对账",
+    "baseline": "就绪 · 选择两份 diff-result.json 快照后按 F5 开始基线对比",
+    "weekly": "就绪 · 输入或扫描至少 2 份快照后按 F5 生成周报",
+}
+TONE_COLORS: dict[str, str] = {
+    "negative": NEGATIVE_COLOR,
+    "positive": POSITIVE_COLOR,
+    "accent": ACCENT,
+    "muted": MUTED,
+    "added": KIND_COLORS["added"],
+    "removed": KIND_COLORS["removed"],
+    "changed": KIND_COLORS["changed"],
+}
 
 _Result = TypeVar("_Result")
 
@@ -154,22 +215,27 @@ class ReconDiffApp:
         self.root = root
         self.controller = GuiController()
         self._launch_directory = Path.cwd()
+        self._mode = "compare"
+        self._pending_mode = "compare"
         self.view: ReportView | None = None
         self.dashboard_data: DashboardData | None = None
         self.dashboard_cards: dict[str, tuple[tk.Frame, tk.Label]] = {}
+        self.dashboard_titles: dict[str, tk.Label] = {}
+        self._default_card_titles: dict[str, str] = {}
         self._explanation_rows: tuple[ExplanationRow, ...] = ()
         self._items_by_id: dict[str, ReportItem] = {}
         self._current_detail: DetailContent | None = None
         self.metric_tiles: list[tuple[tk.Frame, tk.Label, tk.Label]] = []
         self._busy = False
         self._poll_id: str | None = None
-        self._future: Future[ReportView] | None = None
+        self._future: Future[object] | None = None
         self._started_at = 0.0
         self._initial_run_id: str | None = None
         self._scale = max(1.0, self.root.winfo_fpixels("1i") / 96)
         self._icon_image = _set_window_icon(root)
         self._family = _pick_family(root)
 
+        self.mode_var = tk.StringVar(root, value=MODE_LABELS["compare"])
         self.left_var = tk.StringVar(root, value=str(left) if left else "")
         self.right_var = tk.StringVar(root, value=str(right) if right else "")
         self.config_var = tk.StringVar(root, value=str(config) if config else "")
@@ -181,6 +247,22 @@ class ReconDiffApp:
         self.engine_var = tk.StringVar(root, value=INHERIT_LABEL)
         self.left_table_var = tk.StringVar(root)
         self.right_table_var = tk.StringVar(root)
+        self.left_block_var = tk.StringVar(root)
+        self.right_block_var = tk.StringVar(root)
+        self.multi_inputs_var = tk.StringVar(root)
+        self.multi_key_var = tk.StringVar(root)
+        self.multi_value_var = tk.StringVar(root)
+        self.multi_blocks_var = tk.StringVar(root)
+        self.multi_block_key_var = tk.StringVar(root)
+        self.multi_block_value_var = tk.StringVar(root)
+        self.multi_abs_var = tk.StringVar(root)
+        self.multi_rel_var = tk.StringVar(root)
+        self.multi_by_block_var = tk.BooleanVar(root, value=False)
+        self.baseline_previous_var = tk.StringVar(root)
+        self.baseline_current_var = tk.StringVar(root)
+        self.weekly_inputs_var = tk.StringVar(root)
+        self.weekly_dir_var = tk.StringVar(root)
+        self.mode_hint_var = tk.StringVar(root, value=MODE_HINTS["compare"])
         self.trim_var = tk.BooleanVar(root, value=False)
         self.case_var = tk.BooleanVar(root, value=False)
         self.width_var = tk.BooleanVar(root, value=False)
@@ -198,6 +280,7 @@ class ReconDiffApp:
         self.detail_body_title_var = tk.StringVar(root, value="")
 
         self._build()
+        self._apply_mode()
         self.search_var.trace_add("write", self._on_item_filter_changed)
         self.kind_filter_var.trace_add("write", self._on_item_filter_changed)
         self.root.protocol("WM_DELETE_WINDOW", self._close)
@@ -227,8 +310,8 @@ class ReconDiffApp:
         self._build_dashboard(outer)
         self._build_results(outer)
         self._build_footer(outer)
-        self.root.bind("<F5>", lambda _event: self.run_compare())
-        self.root.bind("<Control-Return>", lambda _event: self.run_compare())
+        self.root.bind("<F5>", lambda _event: self.run_current())
+        self.root.bind("<Control-Return>", lambda _event: self.run_current())
         self.root.bind("<Control-e>", lambda _event: self.export_reports())
 
     def _build_header(self, outer: ttk.Frame) -> None:
@@ -345,7 +428,29 @@ class ReconDiffApp:
         inputs.grid(row=1, column=0, sticky="ew", pady=(0, self._px(8)))
         inputs.columnconfigure(0, weight=1)
 
-        row_files = ttk.Frame(inputs, style="Panel.TFrame")
+        mode_row = ttk.Frame(inputs, style="Panel.TFrame")
+        mode_row.grid(row=0, column=0, sticky="ew", pady=(0, self._px(7)))
+        ttk.Label(mode_row, text="对账模式", style="Heading.Panel.TLabel").pack(side=tk.LEFT)
+        mode_box = ttk.Combobox(
+            mode_row,
+            textvariable=self.mode_var,
+            values=tuple(MODE_LABELS[mode] for mode in MODE_ORDER),
+            width=12,
+            state="readonly",
+        )
+        mode_box.pack(side=tk.LEFT, padx=(self._px(6), self._px(10)))
+        mode_box.bind("<<ComboboxSelected>>", self._on_mode_change)
+        ttk.Label(mode_row, textvariable=self.mode_hint_var, style="Muted.Panel.TLabel").pack(
+            side=tk.LEFT, fill=tk.X, expand=True
+        )
+
+        # --- compare frame (kept as the first/default mode) -------------------
+        self.compare_frame = ttk.Frame(inputs, style="Panel.TFrame")
+        self.compare_frame.grid(row=1, column=0, sticky="ew")
+        self.compare_frame.columnconfigure(0, weight=1)
+        compare = self.compare_frame
+
+        row_files = ttk.Frame(compare, style="Panel.TFrame")
         row_files.grid(row=0, column=0, sticky="ew")
         row_files.columnconfigure(1, weight=1)
         row_files.columnconfigure(5, weight=1)
@@ -366,7 +471,7 @@ class ReconDiffApp:
             row=0, column=6, padx=(self._px(6), 0)
         )
 
-        row_config = ttk.Frame(inputs, style="Panel.TFrame")
+        row_config = ttk.Frame(compare, style="Panel.TFrame")
         row_config.grid(row=1, column=0, sticky="ew", pady=(self._px(7), 0))
         row_config.columnconfigure(1, weight=1)
         row_config.columnconfigure(6, weight=1)
@@ -393,8 +498,28 @@ class ReconDiffApp:
         self.value_entry = ttk.Entry(row_config, textvariable=self.value_var, width=1)
         self.value_entry.grid(row=0, column=8, sticky="ew")
 
-        row_options = ttk.Frame(inputs, style="Panel.TFrame")
-        row_options.grid(row=2, column=0, sticky="ew", pady=(self._px(8), 0))
+        row_blocks = ttk.Frame(compare, style="Panel.TFrame")
+        row_blocks.grid(row=2, column=0, sticky="ew", pady=(self._px(7), 0))
+        ttk.Label(row_blocks, text="左表数据块", style="Heading.Panel.TLabel").grid(
+            row=0, column=0, sticky="w", padx=(0, self._px(6))
+        )
+        ttk.Entry(row_blocks, textvariable=self.left_block_var, width=14).grid(
+            row=0, column=1, sticky="w"
+        )
+        ttk.Label(row_blocks, text="右表数据块", style="Heading.Panel.TLabel").grid(
+            row=0, column=2, sticky="w", padx=(self._px(14), self._px(6))
+        )
+        ttk.Entry(row_blocks, textvariable=self.right_block_var, width=14).grid(
+            row=0, column=3, sticky="w"
+        )
+        ttk.Label(
+            row_blocks,
+            text="留空 = 自动识别 / 沿用配置；可填 auto / none / 序号 / A1 坐标（如 C3）",
+            style="Muted.Panel.TLabel",
+        ).grid(row=0, column=4, sticky="w", padx=(self._px(10), 0))
+
+        row_options = ttk.Frame(compare, style="Panel.TFrame")
+        row_options.grid(row=3, column=0, sticky="ew", pady=(self._px(8), 0))
         ttk.Label(row_options, text="绝对容差", style="Muted.Panel.TLabel").pack(side=tk.LEFT)
         ttk.Entry(row_options, textvariable=self.abs_var, width=7).pack(
             side=tk.LEFT, padx=(self._px(4), self._px(10))
@@ -419,16 +544,12 @@ class ReconDiffApp:
             width=8,
             state="readonly",
         ).pack(side=tk.LEFT, padx=(self._px(4), self._px(10)))
-        self.run_button = ttk.Button(
-            row_options, text="开始对账  F5", command=self.run_compare, style="Accent.TButton"
-        )
-        self.run_button.pack(side=tk.RIGHT)
         ttk.Checkbutton(row_options, text="执行归因", variable=self.explain_var).pack(
-            side=tk.RIGHT, padx=(0, self._px(10))
+            side=tk.LEFT, padx=(self._px(4), 0)
         )
 
-        row_tables = ttk.Frame(inputs, style="Panel.TFrame")
-        row_tables.grid(row=3, column=0, sticky="ew", pady=(self._px(7), 0))
+        row_tables = ttk.Frame(compare, style="Panel.TFrame")
+        row_tables.grid(row=4, column=0, sticky="ew", pady=(self._px(7), 0))
         ttk.Label(row_tables, text="追加归一化", style="Muted.Panel.TLabel").pack(side=tk.LEFT)
         for text, variable in (
             ("去空白", self.trim_var),
@@ -453,6 +574,165 @@ class ReconDiffApp:
             text="仅 .duckdb / .ddb 文件需要；容差、主键模式、引擎留空时沿用配置或默认值",
             style="Muted.Panel.TLabel",
         ).pack(side=tk.LEFT, padx=(self._px(10), 0))
+
+        # --- multi frame ------------------------------------------------------
+        self.multi_frame = ttk.Frame(inputs, style="Panel.TFrame")
+        self.multi_frame.grid(row=1, column=0, sticky="ew")
+        self.multi_frame.columnconfigure(1, weight=1)
+        self.multi_frame.columnconfigure(5, weight=1)
+        multi = self.multi_frame
+        ttk.Label(multi, text="参与方输入", style="Heading.Panel.TLabel").grid(
+            row=0, column=0, sticky="w", padx=(0, self._px(6))
+        )
+        self.multi_inputs_entry = ttk.Entry(multi, textvariable=self.multi_inputs_var, width=1)
+        self.multi_inputs_entry.grid(row=0, column=1, columnspan=4, sticky="ew")
+        ttk.Button(multi, text="添加文件…", command=self._choose_multi_input).grid(
+            row=0, column=5, sticky="w", padx=(self._px(6), 0)
+        )
+        ttk.Label(
+            multi,
+            text="NAME=路径，多个用 ; 分隔；省略 NAME 时取文件名",
+            style="Muted.Panel.TLabel",
+        ).grid(row=0, column=6, sticky="w", padx=(self._px(10), 0))
+
+        multi_row1 = ttk.Frame(multi, style="Panel.TFrame")
+        multi_row1.grid(row=1, column=0, columnspan=7, sticky="ew", pady=(self._px(7), 0))
+        multi_row1.columnconfigure(1, weight=1)
+        multi_row1.columnconfigure(4, weight=1)
+        ttk.Label(multi_row1, text="主键列", style="Heading.Panel.TLabel").grid(
+            row=0, column=0, sticky="w", padx=(0, self._px(6))
+        )
+        ttk.Entry(multi_row1, textvariable=self.multi_key_var, width=1).grid(
+            row=0, column=1, sticky="ew"
+        )
+        ttk.Label(multi_row1, text="值列", style="Heading.Panel.TLabel").grid(
+            row=0, column=3, sticky="w", padx=(self._px(14), self._px(6))
+        )
+        ttk.Entry(multi_row1, textvariable=self.multi_value_var, width=1).grid(
+            row=0, column=4, sticky="ew"
+        )
+        ttk.Checkbutton(
+            multi_row1,
+            text="按数据块对账（--by-block）",
+            variable=self.multi_by_block_var,
+        ).grid(row=0, column=5, sticky="w", padx=(self._px(14), 0))
+
+        multi_row2 = ttk.Frame(multi, style="Panel.TFrame")
+        multi_row2.grid(row=2, column=0, columnspan=7, sticky="ew", pady=(self._px(7), 0))
+        ttk.Label(multi_row2, text="数据块", style="Muted.Panel.TLabel").pack(side=tk.LEFT)
+        ttk.Entry(multi_row2, textvariable=self.multi_blocks_var, width=30).pack(
+            side=tk.LEFT, padx=(self._px(4), self._px(14))
+        )
+        ttk.Label(multi_row2, text="绝对容差", style="Muted.Panel.TLabel").pack(side=tk.LEFT)
+        ttk.Entry(multi_row2, textvariable=self.multi_abs_var, width=7).pack(
+            side=tk.LEFT, padx=(self._px(4), self._px(10))
+        )
+        ttk.Label(multi_row2, text="相对容差", style="Muted.Panel.TLabel").pack(side=tk.LEFT)
+        ttk.Entry(multi_row2, textvariable=self.multi_rel_var, width=7).pack(
+            side=tk.LEFT, padx=(self._px(4), self._px(10))
+        )
+        ttk.Label(
+            multi_row2,
+            text="数据块格式 NAME=auto / NAME=2 / NAME=F4，多个用 ; 分隔；不能与「按数据块对账」同用",
+            style="Muted.Panel.TLabel",
+        ).pack(side=tk.LEFT)
+
+        multi_row3 = ttk.Frame(multi, style="Panel.TFrame")
+        multi_row3.grid(row=3, column=0, columnspan=7, sticky="ew", pady=(self._px(7), 0))
+        ttk.Label(multi_row3, text="数据块主键", style="Muted.Panel.TLabel").pack(side=tk.LEFT)
+        ttk.Entry(multi_row3, textvariable=self.multi_block_key_var, width=26).pack(
+            side=tk.LEFT, padx=(self._px(4), self._px(14))
+        )
+        ttk.Label(multi_row3, text="数据块值列", style="Muted.Panel.TLabel").pack(side=tk.LEFT)
+        ttk.Entry(multi_row3, textvariable=self.multi_block_value_var, width=26).pack(
+            side=tk.LEFT, padx=(self._px(4), self._px(14))
+        )
+        ttk.Label(
+            multi_row3,
+            text="仅按数据块对账时填写：F4=sku、F4=qty，多个用 ; 分隔",
+            style="Muted.Panel.TLabel",
+        ).pack(side=tk.LEFT)
+
+        # --- baseline frame ---------------------------------------------------
+        self.baseline_frame = ttk.Frame(inputs, style="Panel.TFrame")
+        self.baseline_frame.grid(row=1, column=0, sticky="ew")
+        self.baseline_frame.columnconfigure(1, weight=1)
+        self.baseline_frame.columnconfigure(4, weight=1)
+        baseline = self.baseline_frame
+        ttk.Label(baseline, text="旧快照", style="Heading.Panel.TLabel").grid(
+            row=0, column=0, sticky="w", padx=(0, self._px(6))
+        )
+        self.baseline_previous_entry = ttk.Entry(
+            baseline, textvariable=self.baseline_previous_var, width=1
+        )
+        self.baseline_previous_entry.grid(row=0, column=1, sticky="ew")
+        ttk.Button(baseline, text="选择…", command=self._choose_baseline_previous).grid(
+            row=0, column=2, padx=(self._px(6), self._px(14))
+        )
+        ttk.Label(baseline, text="新快照", style="Heading.Panel.TLabel").grid(
+            row=0, column=3, sticky="w", padx=(0, self._px(6))
+        )
+        self.baseline_current_entry = ttk.Entry(
+            baseline, textvariable=self.baseline_current_var, width=1
+        )
+        self.baseline_current_entry.grid(row=0, column=4, sticky="ew")
+        ttk.Button(baseline, text="选择…", command=self._choose_baseline_current).grid(
+            row=0, column=5, padx=(self._px(6), 0)
+        )
+        ttk.Label(
+            baseline,
+            text="选择两份 diff-result.json 快照（compare 命令或双表模式导出产物）",
+            style="Muted.Panel.TLabel",
+        ).grid(row=1, column=0, columnspan=6, sticky="w", pady=(self._px(7), 0))
+
+        # --- weekly frame -----------------------------------------------------
+        self.weekly_frame = ttk.Frame(inputs, style="Panel.TFrame")
+        self.weekly_frame.grid(row=1, column=0, sticky="ew")
+        self.weekly_frame.columnconfigure(1, weight=1)
+        self.weekly_frame.columnconfigure(4, weight=1)
+        weekly = self.weekly_frame
+        ttk.Label(weekly, text="快照输入", style="Heading.Panel.TLabel").grid(
+            row=0, column=0, sticky="w", padx=(0, self._px(6))
+        )
+        self.weekly_inputs_entry = ttk.Entry(weekly, textvariable=self.weekly_inputs_var, width=1)
+        self.weekly_inputs_entry.grid(row=0, column=1, sticky="ew")
+        ttk.Button(weekly, text="选择快照…", command=self._add_weekly_snapshot).grid(
+            row=0, column=2, padx=(self._px(6), self._px(14))
+        )
+        ttk.Label(weekly, text="快照目录", style="Heading.Panel.TLabel").grid(
+            row=0, column=3, sticky="w", padx=(0, self._px(6))
+        )
+        self.weekly_dir_entry = ttk.Entry(weekly, textvariable=self.weekly_dir_var, width=1)
+        self.weekly_dir_entry.grid(row=0, column=4, sticky="ew")
+        ttk.Button(weekly, text="选择目录…", command=self._choose_weekly_dir).grid(
+            row=0, column=5, padx=(self._px(6), 0)
+        )
+        ttk.Label(
+            weekly,
+            text="输入格式 LABEL=路径（多个用 ; 分隔），目录会递归扫描 diff-result.json；至少需要 2 份快照",
+            style="Muted.Panel.TLabel",
+        ).grid(row=1, column=0, columnspan=6, sticky="w", pady=(self._px(7), 0))
+
+        # --- shared action row ------------------------------------------------
+        action_row = ttk.Frame(inputs, style="Panel.TFrame")
+        action_row.grid(row=2, column=0, sticky="ew", pady=(self._px(8), 0))
+        action_row.columnconfigure(0, weight=1)
+        ttk.Label(
+            action_row,
+            text="本地离线运行 · 结果不发起任何网络请求",
+            style="Muted.Panel.TLabel",
+        ).grid(row=0, column=0, sticky="w")
+        self.run_button = ttk.Button(
+            action_row, text="开始对账  F5", command=self.run_current, style="Accent.TButton"
+        )
+        self.run_button.grid(row=0, column=1, sticky="e")
+
+        self._mode_frames: dict[str, ttk.Frame] = {
+            "compare": self.compare_frame,
+            "multi": self.multi_frame,
+            "baseline": self.baseline_frame,
+            "weekly": self.weekly_frame,
+        }
 
     def _build_dashboard(self, outer: ttk.Frame) -> None:
         dashboard = ttk.Frame(outer, padding=(self._px(12), self._px(8)), style="Panel.TFrame")
@@ -479,6 +759,7 @@ class ReconDiffApp:
             ("delta", "总差额（右−左）", NEGATIVE_COLOR),
             ("explained", "解释率", ACCENT),
         )
+        self._default_card_titles = {key: title for key, title, _ in specs}
         for index, (key, title, color) in enumerate(specs):
             cards.columnconfigure(index, weight=1, uniform="card")
             card = tk.Frame(
@@ -493,9 +774,11 @@ class ReconDiffApp:
             bar.pack(side=tk.LEFT, fill=tk.Y)
             body = tk.Frame(card, background=SURFACE)
             body.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(self._px(8), self._px(6)))
-            tk.Label(
+            title_label = tk.Label(
                 body, text=title, background=SURFACE, foreground=MUTED, font=(self._family, 9)
-            ).pack(anchor="w", pady=(self._px(3), 0))
+            )
+            title_label.pack(anchor="w", pady=(self._px(3), 0))
+            self.dashboard_titles[key] = title_label
             value = tk.Label(
                 body,
                 text="—",
@@ -529,6 +812,7 @@ class ReconDiffApp:
         self.notebook.grid(row=0, column=0, sticky="nsew")
         self._build_explanation_tab()
         self._build_items_tab()
+        self._build_report_tab()
         self.panes.add(left_panel, weight=5)
 
         right_panel = ttk.Frame(self.panes, padding=self._px(10), style="Panel.TFrame")
@@ -691,6 +975,19 @@ class ReconDiffApp:
         self._items_tab = items_tab
         self.notebook.add(items_tab, text="差异清单")
 
+    def _build_report_tab(self) -> None:
+        report_tab = ttk.Frame(self.notebook, padding=self._px(4), style="Panel.TFrame")
+        report_tab.columnconfigure(0, weight=1)
+        report_tab.rowconfigure(1, weight=1)
+        ttk.Label(
+            report_tab,
+            text="完整 Markdown 报告（可由底部按钮导出三件套）",
+            style="Muted.Panel.TLabel",
+        ).grid(row=0, column=0, sticky="w", pady=(0, self._px(4)))
+        self.report_text = self._text_panel(report_tab, 1, BODY_BACKGROUND, height=8, sticky="nsew")
+        self._report_tab = report_tab
+        self.notebook.add(report_tab, text="报告正文")
+
     def _build_footer(self, outer: ttk.Frame) -> None:
         actions = ttk.Frame(outer)
         actions.grid(row=4, column=0, sticky="ew", pady=(self._px(6), self._px(2)))
@@ -832,6 +1129,58 @@ class ReconDiffApp:
         if path:
             self.config_var.set(path)
 
+    def _choose_multi_input(self) -> None:
+        path = filedialog.askopenfilename(
+            parent=self.root,
+            title="添加参与方报表",
+            filetypes=(
+                ("报表文件", "*.csv *.tsv *.xlsx *.xlsm *.parquet *.duckdb *.ddb"),
+                ("所有文件", "*.*"),
+            ),
+        )
+        if not path:
+            return
+        name = Path(path).stem or f"P{len(self.multi_inputs_var.get().split(';')) + 1}"
+        existing = self.multi_inputs_var.get().strip()
+        entry = f"{name}={path}"
+        self.multi_inputs_var.set(f"{existing};{entry}" if existing else entry)
+
+    def _choose_baseline_previous(self) -> None:
+        path = filedialog.askopenfilename(
+            parent=self.root,
+            title="选择旧快照 diff-result.json",
+            filetypes=(("JSON", "*.json"), ("所有文件", "*.*")),
+        )
+        if path:
+            self.baseline_previous_var.set(path)
+
+    def _choose_baseline_current(self) -> None:
+        path = filedialog.askopenfilename(
+            parent=self.root,
+            title="选择新快照 diff-result.json",
+            filetypes=(("JSON", "*.json"), ("所有文件", "*.*")),
+        )
+        if path:
+            self.baseline_current_var.set(path)
+
+    def _add_weekly_snapshot(self) -> None:
+        path = filedialog.askopenfilename(
+            parent=self.root,
+            title="添加快照 diff-result.json",
+            filetypes=(("JSON", "*.json"), ("所有文件", "*.*")),
+        )
+        if not path:
+            return
+        label = Path(path).parent.name or Path(path).stem
+        existing = self.weekly_inputs_var.get().strip()
+        entry = f"{label}={path}"
+        self.weekly_inputs_var.set(f"{existing};{entry}" if existing else entry)
+
+    def _choose_weekly_dir(self) -> None:
+        directory = filedialog.askdirectory(parent=self.root, title="选择快照目录")
+        if directory:
+            self.weekly_dir_var.set(directory)
+
     def create_template(self) -> None:
         path = filedialog.asksaveasfilename(
             parent=self.root,
@@ -874,24 +1223,108 @@ class ReconDiffApp:
             no_explain=not self.explain_var.get(),
             left_table=self.left_table_var.get(),
             right_table=self.right_table_var.get(),
+            left_block=self.left_block_var.get(),
+            right_block=self.right_block_var.get(),
         )
 
+    def _collect_multi_request(self) -> MultiRequest:
+        return MultiRequest(
+            inputs=self.multi_inputs_var.get(),
+            key=self.multi_key_var.get(),
+            value=self.multi_value_var.get(),
+            blocks=self.multi_blocks_var.get(),
+            by_block=self.multi_by_block_var.get(),
+            block_key=self.multi_block_key_var.get(),
+            block_value=self.multi_block_value_var.get(),
+            abs_tolerance=self.multi_abs_var.get(),
+            rel_tolerance=self.multi_rel_var.get(),
+        )
+
+    def _collect_baseline_request(self) -> BaselineRequest:
+        return BaselineRequest(
+            previous=self.baseline_previous_var.get(),
+            current=self.baseline_current_var.get(),
+        )
+
+    def _collect_weekly_request(self) -> WeeklyRequest:
+        return WeeklyRequest(
+            inputs=self.weekly_inputs_var.get(),
+            directory=self.weekly_dir_var.get(),
+        )
+
+    def set_mode(self, mode: str) -> None:
+        if mode not in MODE_LABELS:
+            raise ValueError(f"未知对账模式: {mode}")
+        self.mode_var.set(MODE_LABELS[mode])
+        self._apply_mode()
+
+    def _on_mode_change(self, _event: object | None = None) -> None:
+        self._apply_mode()
+
+    def _apply_mode(self) -> None:
+        mode = MODE_BY_LABEL.get(self.mode_var.get(), "compare")
+        self._mode = mode
+        for name, frame in self._mode_frames.items():
+            if name == mode:
+                frame.grid()
+            else:
+                frame.grid_remove()
+        self.mode_hint_var.set(MODE_HINTS[mode])
+        self.run_button.configure(text=MODE_RUN_LABELS[mode])
+        self.export_button.configure(text="导出四件套…" if mode == "compare" else "导出三件套…")
+        if not self._busy:
+            self.status_var.set(MODE_READY_TEXT[mode])
+
+    def run_current(self) -> None:
+        self._apply_mode()
+        mode = self._mode
+        if mode == "multi":
+            self.run_multi()
+        elif mode == "baseline":
+            self.run_baseline()
+        elif mode == "weekly":
+            self.run_weekly()
+        else:
+            self.run_compare()
+
     def run_compare(self) -> None:
+        if self._busy:
+            return
+        request = self._collect_request()
+        self._start_run("compare", lambda: self.controller.run(request))
+
+    def run_multi(self) -> None:
+        if self._busy:
+            return
+        request = self._collect_multi_request()
+        self._start_run("multi", lambda: self.controller.run_multi(request))
+
+    def run_baseline(self) -> None:
+        if self._busy:
+            return
+        request = self._collect_baseline_request()
+        self._start_run("baseline", lambda: self.controller.run_baseline(request))
+
+    def run_weekly(self) -> None:
+        if self._busy:
+            return
+        request = self._collect_weekly_request()
+        self._start_run("weekly", lambda: self.controller.run_weekly(request))
+
+    def _start_run(self, mode: str, work: Callable[[], object]) -> None:
         if self._busy:
             return
         if self._initial_run_id is not None:
             with contextlib.suppress(tk.TclError):
                 self.root.after_cancel(self._initial_run_id)
             self._initial_run_id = None
-        request = self._collect_request()
+        self._pending_mode = mode
         self._started_at = monotonic()
         self._set_busy(True)
-        self.status_var.set("正在对账…")
-        future: Future[ReportView] = Future()
+        self.status_var.set(MODE_RUNNING_TEXT[mode])
+        future: Future[object] = Future()
         self._future = future
-        Thread(
-            target=_run_work, args=(lambda: self.controller.run(request), future), daemon=True
-        ).start()
+        Thread(target=_run_work, args=(work, future), daemon=True).start()
         self._poll_id = self.root.after(60, self._poll_work)
 
     def _poll_work(self) -> None:
@@ -903,14 +1336,25 @@ class ReconDiffApp:
             return
         self._poll_id = None
         try:
-            view = future.result()
+            result = future.result()
         except Exception as exc:
             self._set_busy(False)
-            self.status_var.set(f"对账失败：{exc}")
-            messagebox.showerror("对账失败", str(exc), parent=self.root)
+            label = MODE_FAIL_LABELS.get(self._pending_mode, "对账失败")
+            self.status_var.set(f"{label}：{exc}")
+            messagebox.showerror(label, str(exc), parent=self.root)
             return
         self._set_busy(False)
-        self._on_result(view)
+        self._on_any_result(self._pending_mode, result)
+
+    def _on_any_result(self, mode: str, result: object) -> None:
+        if mode == "multi":
+            self._on_multi_result(cast(MultiResult | MultiBlockResult, result))
+        elif mode == "baseline":
+            self._on_baseline_result(cast(BaselineResult, result))
+        elif mode == "weekly":
+            self._on_weekly_result(cast(WeeklyResult, result))
+        else:
+            self._on_result(cast(ReportView, result))
 
     def _set_busy(self, busy: bool) -> None:
         self._busy = busy
@@ -924,8 +1368,8 @@ class ReconDiffApp:
         self._refresh_actions()
 
     def _refresh_actions(self) -> None:
-        has_view = self.view is not None and not self._busy
-        self.export_button.configure(state=tk.NORMAL if has_view else tk.DISABLED)
+        has_result = self.controller.has_result and not self._busy
+        self.export_button.configure(state=tk.NORMAL if has_result else tk.DISABLED)
         exported = self.controller.last_export is not None
         self.open_report_button.configure(
             state=tk.NORMAL if exported and not self._busy else tk.DISABLED
@@ -938,6 +1382,8 @@ class ReconDiffApp:
 
     def _on_result(self, view: ReportView) -> None:
         self.view = view
+        for key, title in self._default_card_titles.items():
+            self.dashboard_titles[key].configure(text=title)
         data = build_dashboard(view)
         self.dashboard_data = data
         self._set_card(
@@ -965,6 +1411,52 @@ class ReconDiffApp:
             )
         else:
             self.status_var.set(f"对账完成 · 两表一致 · 用时 {elapsed:.2f} s")
+        self._refresh_actions()
+
+    def _on_multi_result(self, result: MultiResult | MultiBlockResult) -> None:
+        self._on_summary_result(summarize_multi(result), multi_markdown(result))
+
+    def _on_baseline_result(self, result: BaselineResult) -> None:
+        self._on_summary_result(summarize_baseline(result), baseline_markdown(result))
+
+    def _on_weekly_result(self, result: WeeklyResult) -> None:
+        self._on_summary_result(summarize_weekly(result), weekly_markdown(result))
+
+    def _on_summary_result(self, summary: ModeSummary, markdown: str) -> None:
+        self.view = None
+        for key, title, value, tone in zip(
+            CARD_KEYS,
+            summary.card_titles,
+            summary.card_values,
+            summary.card_tones,
+            strict=True,
+        ):
+            self.dashboard_titles[key].configure(text=title)
+            self._set_card(key, value, TONE_COLORS.get(tone, ACCENT))
+        self.result_meta_var.set(summary.meta)
+        self.health_var.set(summary.health)
+        self.dashboard_data = None
+        self._draw_dashboard(None)
+        self.explanation_tree.delete(*self.explanation_tree.get_children())
+        self.item_tree.delete(*self.item_tree.get_children())
+        self._explanation_rows = ()
+        self._items_by_id = {}
+        self.visible_count_var.set("显示 0 / 0")
+        self._set_text(self.report_text, markdown)
+        elapsed = monotonic() - self._started_at
+        self.status_var.set(f"{summary.status} · 用时 {elapsed:.2f} s")
+        self._show_detail(
+            DetailContent(
+                title=summary.title,
+                subtitle=summary.subtitle,
+                metrics=summary.metrics,
+                message=summary.message,
+                footnote=summary.footnote,
+                body_title="报告正文",
+                body=markdown,
+            )
+        )
+        self.notebook.select(self._report_tab)  # type: ignore[no-untyped-call]
         self._refresh_actions()
 
     def _draw_dashboard(self, data: DashboardData | None) -> None:
@@ -1169,7 +1661,7 @@ class ReconDiffApp:
         self.status_var.set("已复制详情到剪贴板")
 
     def export_reports(self) -> None:
-        if self.view is None or self._busy:
+        if not self.controller.has_result or self._busy:
             return
         last = self.controller.last_export
         initial = last.out_dir if last is not None else self._launch_directory / "recon-diff-out"
@@ -1179,16 +1671,22 @@ class ReconDiffApp:
         if not directory:
             return
         try:
-            files = self.controller.export(directory)
+            files = self.controller.export_current(directory)
         except ReconError as exc:
             self.status_var.set(f"导出失败：{exc}")
             messagebox.showerror("导出失败", str(exc), parent=self.root)
             return
-        self.status_var.set(f"已导出四件套：{files.out_dir}")
+        if self.controller.mode == "compare":
+            self.status_var.set(f"已导出四件套：{files.out_dir}")
+            summary = "已写出 report.md / report.html / diff.xlsx / diff-result.json"
+        else:
+            names = f"{files.markdown.name} / {files.html.name} / {files.json.name}"
+            self.status_var.set(f"已导出三件套：{files.out_dir}")
+            summary = f"已写出 {names}"
         self._refresh_actions()
         messagebox.showinfo(
             "导出完成",
-            f"已写出 report.md / report.html / diff.xlsx / diff-result.json\n{files.out_dir}",
+            f"{summary}\n{files.out_dir}",
             parent=self.root,
         )
 

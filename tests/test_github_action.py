@@ -60,11 +60,26 @@ def test_action_metadata_exposes_composite_contract() -> None:
     assert metadata["name"] == "recon-diff"
     assert metadata["runs"]["using"] == "composite"
     inputs = metadata["inputs"]
-    assert inputs["left"]["required"] is True
-    assert inputs["right"]["required"] is True
+    assert inputs["command"]["default"] == "compare"
+    assert inputs["left"]["required"] is False
+    assert inputs["left"]["default"] == ""
+    assert inputs["right"]["required"] is False
+    assert inputs["right"]["default"] == ""
     assert inputs["config"]["default"] == ""
     assert inputs["key"]["default"] == ""
     assert inputs["value"]["default"] == ""
+    assert inputs["inputs"]["default"] == ""
+    assert inputs["previous"]["default"] == ""
+    assert inputs["current"]["default"] == ""
+    assert inputs["dir"]["default"] == ""
+    assert inputs["batch_file"]["default"] == ""
+    assert inputs["fail_fast"]["default"] == "false"
+    assert inputs["left_block"]["default"] == ""
+    assert inputs["right_block"]["default"] == ""
+    assert inputs["blocks"]["default"] == ""
+    assert inputs["by_block"]["default"] == "false"
+    assert inputs["block_key"]["default"] == ""
+    assert inputs["block_value"]["default"] == ""
     assert inputs["out_dir"]["default"] == "recon-diff-out"
     assert inputs["comment"]["default"] == "true"
     assert inputs["fail_on"]["default"] == "difference"
@@ -88,6 +103,22 @@ def test_action_metadata_exposes_composite_contract() -> None:
     assert "runpy.run_path" in run_step["run"]
     assert run_step["env"]["GITHUB_TOKEN"] == "${{ github.token }}"
     assert run_step["env"]["RECON_DIFF_PR_NUMBER"] == "${{ github.event.pull_request.number }}"
+    for name in (
+        "COMMAND",
+        "INPUTS",
+        "PREVIOUS",
+        "CURRENT",
+        "DIR",
+        "BATCH_FILE",
+        "FAIL_FAST",
+        "LEFT_BLOCK",
+        "RIGHT_BLOCK",
+        "BLOCKS",
+        "BY_BLOCK",
+        "BLOCK_KEY",
+        "BLOCK_VALUE",
+    ):
+        assert f"RECON_DIFF_{name}" in run_step["env"]
 
     upload = next(step for step in steps if step.get("uses") == "actions/upload-artifact@v4")
     assert "always()" in upload["if"]
@@ -143,6 +174,18 @@ def test_action_self_test_workflow_covers_smoke_failure_and_comment() -> None:
     assert comment_action["with"]["comment"] == "true"
     assert comment_action["with"]["fail_on"] == "never"
 
+    multi_mode = jobs["multi-mode-commands"]
+    assert multi_mode["runs-on"] == "ubuntu-latest"
+    commands = {
+        step.get("id"): step["with"].get("command")
+        for step in multi_mode["steps"]
+        if step.get("uses") == "./"
+    }
+    assert commands["multi"] == "multi"
+    assert commands["baseline"] == "baseline"
+    assert commands["weekly"] == "weekly"
+    assert commands["batch"] == "batch"
+
 
 def test_build_command_places_options_and_overrides(tmp_path: Path) -> None:
     out_dir = tmp_path / "out"
@@ -190,6 +233,141 @@ def test_build_command_places_options_and_overrides(tmp_path: Path) -> None:
         "--out",
         "out",
     ]
+
+
+def test_build_command_supports_all_modes_and_block_options(tmp_path: Path) -> None:
+    compare = action.build_command(
+        left="left.xlsx",
+        right="right.xlsx",
+        left_block="C3",
+        right_block="2",
+        out_dir="out-compare",
+    )
+    assert "--left-block" in compare and "C3" in compare
+    assert "--right-block" in compare and "2" in compare
+
+    multi_blocks = action.build_command(
+        command="multi",
+        inputs="BI=left.xlsx\nDW=right.xlsx",
+        key="id",
+        value="amount",
+        blocks="BI=F4\nDW=F4",
+        out_dir="out-multi",
+    )
+    assert multi_blocks == [
+        sys.executable,
+        "-m",
+        "recon_diff",
+        "multi",
+        "--input",
+        "BI=left.xlsx",
+        "--input",
+        "DW=right.xlsx",
+        "--key",
+        "id",
+        "--value",
+        "amount",
+        "--block",
+        "BI=F4",
+        "--block",
+        "DW=F4",
+        "--format",
+        "md",
+        "--out",
+        "out-multi",
+    ]
+
+    multi_by_block = action.build_command(
+        command="multi",
+        inputs="BI=left.xlsx\nDW=right.xlsx",
+        key="id",
+        by_block=True,
+        block_key="F4=sku",
+        block_value="F4=qty",
+        out_dir="out-by-block",
+    )
+    assert multi_by_block == [
+        sys.executable,
+        "-m",
+        "recon_diff",
+        "multi",
+        "--input",
+        "BI=left.xlsx",
+        "--input",
+        "DW=right.xlsx",
+        "--key",
+        "id",
+        "--by-block",
+        "--block-key",
+        "F4=sku",
+        "--block-value",
+        "F4=qty",
+        "--format",
+        "md",
+        "--out",
+        "out-by-block",
+    ]
+
+    baseline = action.build_command(
+        command="baseline", previous="previous.json", current="current.json", out_dir="out-baseline"
+    )
+    assert baseline == [
+        sys.executable,
+        "-m",
+        "recon_diff",
+        "baseline",
+        "--previous",
+        "previous.json",
+        "--current",
+        "current.json",
+        "--format",
+        "md",
+        "--out",
+        "out-baseline",
+    ]
+
+    weekly = action.build_command(
+        command="weekly",
+        inputs="W1=one.json\nW2=two.json",
+        directory="snapshots",
+        out_dir="out-weekly",
+    )
+    assert weekly == [
+        sys.executable,
+        "-m",
+        "recon_diff",
+        "weekly",
+        "--input",
+        "W1=one.json",
+        "--input",
+        "W2=two.json",
+        "--dir",
+        "snapshots",
+        "--format",
+        "md",
+        "--out",
+        "out-weekly",
+    ]
+
+    batch = action.build_command(
+        command="batch", batch_file="batch.yaml", fail_fast=True, out_dir="out-batch"
+    )
+    assert batch == [
+        sys.executable,
+        "-m",
+        "recon_diff",
+        "batch",
+        "--file",
+        "batch.yaml",
+        "--fail-fast",
+        "--format",
+        "md",
+        "--out",
+        "out-batch",
+    ]
+
+    with pytest.raises(ValueError, match="unsupported command"):
+        action.build_command(command="unknown", out_dir="out")
 
 
 def test_action_environment_strips_tokens_and_workflow_files() -> None:
@@ -369,15 +547,54 @@ def test_run_action_config_error_is_diagnostic_and_never_masked(tmp_path: Path) 
 
 
 @pytest.mark.parametrize(
-    ("overrides", "expected_text"),
+    ("overrides", "expected_text", "expected_report"),
     [
-        ({"RECON_DIFF_FAIL_ON": "sometimes"}, "unsupported fail_on value: sometimes"),
-        ({"RECON_DIFF_LEFT": ""}, "missing required input: left"),
-        ({"RECON_DIFF_RIGHT": "   "}, "missing required input: right"),
+        (
+            {"RECON_DIFF_FAIL_ON": "sometimes"},
+            "unsupported fail_on value: sometimes",
+            "report.md",
+        ),
+        ({"RECON_DIFF_LEFT": ""}, "missing required input: left", "report.md"),
+        ({"RECON_DIFF_RIGHT": "   "}, "missing required input: right", "report.md"),
+        (
+            {"RECON_DIFF_COMMAND": "unknown"},
+            "unsupported command value: unknown",
+            "report.md",
+        ),
+        (
+            {"RECON_DIFF_COMMAND": "multi"},
+            "missing required input: inputs",
+            "multi-report.md",
+        ),
+        (
+            {"RECON_DIFF_COMMAND": "multi", "RECON_DIFF_INPUTS": "A=a.csv\nB=b.csv"},
+            "missing required input: key",
+            "multi-report.md",
+        ),
+        (
+            {"RECON_DIFF_COMMAND": "baseline", "RECON_DIFF_CURRENT": "c.json"},
+            "missing required input: previous",
+            "baseline-report.md",
+        ),
+        (
+            {"RECON_DIFF_COMMAND": "baseline", "RECON_DIFF_PREVIOUS": "p.json"},
+            "missing required input: current",
+            "baseline-report.md",
+        ),
+        (
+            {"RECON_DIFF_COMMAND": "weekly"},
+            "missing required input: inputs or directory",
+            "weekly-report.md",
+        ),
+        (
+            {"RECON_DIFF_COMMAND": "batch"},
+            "missing required input: batch_file",
+            "batch-report.md",
+        ),
     ],
 )
 def test_run_action_rejects_invalid_inputs_without_running_cli(
-    tmp_path: Path, overrides: dict[str, str], expected_text: str
+    tmp_path: Path, overrides: dict[str, str], expected_text: str, expected_report: str
 ) -> None:
     env = _env(tmp_path, **overrides)
 
@@ -387,11 +604,119 @@ def test_run_action_rejects_invalid_inputs_without_running_cli(
     code = action.run_action(env, command_runner=runner, comment_publisher=lambda report, env: None)
 
     assert code == 2
-    report = (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
+    report = (tmp_path / "out" / expected_report).read_text(encoding="utf-8")
     assert expected_text in report
     outputs = _outputs(tmp_path)
     assert outputs["exit_code"] == "2"
     assert outputs["has_differences"] == "false"
+
+
+@pytest.mark.parametrize(
+    ("command", "overrides", "report_name", "expected_fragments"),
+    [
+        (
+            "multi",
+            {
+                "RECON_DIFF_INPUTS": "BI=left.csv\nDW=right.csv",
+                "RECON_DIFF_KEY": "id",
+                "RECON_DIFF_BY_BLOCK": "true",
+                "RECON_DIFF_BLOCK_KEY": "F4=sku",
+                "RECON_DIFF_BLOCK_VALUE": "F4=qty",
+                "RECON_DIFF_OUT_DIR": "out-multi",
+            },
+            "multi-report.md",
+            ["multi", "--by-block", "--block-key", "F4=sku", "--block-value", "F4=qty"],
+        ),
+        (
+            "baseline",
+            {
+                "RECON_DIFF_PREVIOUS": "previous.json",
+                "RECON_DIFF_CURRENT": "current.json",
+                "RECON_DIFF_OUT_DIR": "out-baseline",
+            },
+            "baseline-report.md",
+            ["baseline", "--previous", "previous.json", "--current", "current.json"],
+        ),
+        (
+            "weekly",
+            {
+                "RECON_DIFF_INPUTS": "W1=one.json\nW2=two.json",
+                "RECON_DIFF_OUT_DIR": "out-weekly",
+            },
+            "weekly-report.md",
+            ["weekly", "--input", "W1=one.json", "--input", "W2=two.json"],
+        ),
+        (
+            "batch",
+            {
+                "RECON_DIFF_BATCH_FILE": "batch.yaml",
+                "RECON_DIFF_FAIL_FAST": "true",
+                "RECON_DIFF_OUT_DIR": "out-batch",
+            },
+            "batch-report.md",
+            ["batch", "--file", "batch.yaml", "--fail-fast"],
+        ),
+        (
+            "compare",
+            {
+                "RECON_DIFF_LEFT_BLOCK": "C3",
+                "RECON_DIFF_RIGHT_BLOCK": "2",
+                "RECON_DIFF_OUT_DIR": "out-blocks",
+            },
+            "report.md",
+            ["compare", "--left-block", "C3", "--right-block", "2"],
+        ),
+    ],
+)
+def test_run_action_dispatches_multi_mode_commands(
+    tmp_path: Path,
+    command: str,
+    overrides: dict[str, str],
+    report_name: str,
+    expected_fragments: list[str],
+) -> None:
+    env = _env(tmp_path, RECON_DIFF_COMMAND=command, **overrides)
+    seen: dict[str, list[str]] = {}
+
+    def runner(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        seen["argv"] = argv
+        out_dir = Path(argv[argv.index("--out") + 1])
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / report_name).write_text(f"# {command} report\n", encoding="utf-8")
+        return _completed(0)
+
+    code = action.run_action(env, command_runner=runner, comment_publisher=lambda report, env: None)
+
+    assert code == 0
+    argv = seen["argv"]
+    for fragment in expected_fragments:
+        assert fragment in " ".join(argv)
+    outputs = _outputs(tmp_path)
+    expected_path = (tmp_path / overrides["RECON_DIFF_OUT_DIR"] / report_name).resolve()
+    assert outputs["report_path"] == expected_path.as_posix()
+    assert f"# {command} report" in expected_path.read_text(encoding="utf-8")
+
+
+def test_run_action_batch_exit_two_keeps_non_empty_batch_report(tmp_path: Path) -> None:
+    env = _env(
+        tmp_path,
+        RECON_DIFF_COMMAND="batch",
+        RECON_DIFF_BATCH_FILE="batch.yaml",
+        RECON_DIFF_OUT_DIR="out-batch",
+    )
+
+    def runner(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        out_dir = Path(argv[argv.index("--out") + 1])
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "batch-report.md").write_text("# 批量汇总\n\n任务有错误\n", encoding="utf-8")
+        return _completed(2, stderr="任务执行失败")
+
+    code = action.run_action(env, command_runner=runner, comment_publisher=lambda report, env: None)
+
+    assert code == 2
+    report = (tmp_path / "out-batch" / "batch-report.md").read_text(encoding="utf-8")
+    assert "批量汇总" in report
+    assert "退出码 `2`" not in report
 
 
 def test_run_action_normalizes_unexpected_exit_codes_and_start_failures(tmp_path: Path) -> None:
@@ -606,3 +931,88 @@ def test_run_action_real_cli_on_gmv_example_writes_four_files(tmp_path: Path) ->
     assert outputs["report_path"] == (out_dir / "report.md").resolve().as_posix()
     assert outputs["out_dir"] == out_dir.resolve().as_posix()
     assert "filter_membership" in (tmp_path / "summary.md").read_text(encoding="utf-8")
+
+
+def test_run_action_real_cli_multi_baseline_weekly_and_batch(tmp_path: Path) -> None:
+    blocks = ROOT / "examples" / "blocks-recon"
+    multi_env = _env(
+        tmp_path,
+        RECON_DIFF_COMMAND="multi",
+        RECON_DIFF_INPUTS=f"BI={blocks / 'left.xlsx'}\nDW={blocks / 'right.xlsx'}",
+        RECON_DIFF_KEY="id",
+        RECON_DIFF_BY_BLOCK="true",
+        RECON_DIFF_BLOCK_KEY="F4=sku",
+        RECON_DIFF_BLOCK_VALUE="F4=qty",
+        RECON_DIFF_OUT_DIR="out-multi",
+    )
+    assert action.run_action(multi_env, comment_publisher=lambda report, env: None) == 1
+    multi_out = tmp_path / "out-multi"
+    for name in action.REPORT_FILENAMES_BY_COMMAND["multi"]:
+        path = multi_out / name
+        assert path.is_file() and path.stat().st_size > 0, (name, path)
+    assert "F4" in (multi_out / "multi-report.md").read_text(encoding="utf-8")
+    assert _outputs(tmp_path)["report_path"] == (multi_out / "multi-report.md").resolve().as_posix()
+
+    snapshot_env = _env(tmp_path, RECON_DIFF_OUT_DIR="out-snapshot")
+    assert action.run_action(snapshot_env, comment_publisher=lambda report, env: None) == 1
+    snapshot = tmp_path / "out-snapshot" / "diff-result.json"
+    assert snapshot.is_file() and snapshot.stat().st_size > 0
+
+    baseline_env = _env(
+        tmp_path,
+        RECON_DIFF_COMMAND="baseline",
+        RECON_DIFF_PREVIOUS=str(snapshot),
+        RECON_DIFF_CURRENT=str(snapshot),
+        RECON_DIFF_OUT_DIR="out-baseline",
+    )
+    assert action.run_action(baseline_env, comment_publisher=lambda report, env: None) == 0
+    baseline_out = tmp_path / "out-baseline"
+    for name in action.REPORT_FILENAMES_BY_COMMAND["baseline"]:
+        path = baseline_out / name
+        assert path.is_file() and path.stat().st_size > 0, (name, path)
+    assert (
+        _outputs(tmp_path)["report_path"]
+        == (baseline_out / "baseline-report.md").resolve().as_posix()
+    )
+
+    weekly_env = _env(
+        tmp_path,
+        RECON_DIFF_COMMAND="weekly",
+        RECON_DIFF_INPUTS=f"W1={snapshot}\nW2={snapshot}",
+        RECON_DIFF_OUT_DIR="out-weekly",
+    )
+    assert action.run_action(weekly_env, comment_publisher=lambda report, env: None) == 0
+    weekly_out = tmp_path / "out-weekly"
+    for name in action.REPORT_FILENAMES_BY_COMMAND["weekly"]:
+        path = weekly_out / name
+        assert path.is_file() and path.stat().st_size > 0, (name, path)
+    assert "W2" in (weekly_out / "weekly-report.md").read_text(encoding="utf-8")
+
+    snapshots = tmp_path / "snapshots"
+    for label in ("week-1", "week-2"):
+        folder = snapshots / label
+        folder.mkdir(parents=True)
+        (folder / "diff-result.json").write_bytes(snapshot.read_bytes())
+    weekly_dir_env = _env(
+        tmp_path,
+        RECON_DIFF_COMMAND="weekly",
+        RECON_DIFF_DIR=str(snapshots),
+        RECON_DIFF_OUT_DIR="out-weekly-dir",
+    )
+    assert action.run_action(weekly_dir_env, comment_publisher=lambda report, env: None) == 0
+    weekly_dir_report = tmp_path / "out-weekly-dir" / "weekly-report.md"
+    assert weekly_dir_report.is_file()
+    assert "week-1" in weekly_dir_report.read_text(encoding="utf-8")
+
+    batch_env = _env(
+        tmp_path,
+        RECON_DIFF_COMMAND="batch",
+        RECON_DIFF_BATCH_FILE=str(ROOT / "examples" / "batch-recon" / "batch.yaml"),
+        RECON_DIFF_OUT_DIR="out-batch",
+    )
+    assert action.run_action(batch_env, comment_publisher=lambda report, env: None) == 1
+    batch_out = tmp_path / "out-batch"
+    for name in action.REPORT_FILENAMES_BY_COMMAND["batch"]:
+        path = batch_out / name
+        assert path.is_file() and path.stat().st_size > 0, (name, path)
+    assert "GMV" in (batch_out / "batch-report.md").read_text(encoding="utf-8")

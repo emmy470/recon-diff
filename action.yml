@@ -7,26 +7,80 @@ branding:
   color: blue
 
 inputs:
+  command:
+    description: "Reconciliation command: compare (default), multi, baseline, weekly, or batch"
+    required: false
+    default: compare
   left:
-    description: Left-hand report file (CSV, TSV, XLSX, or Parquet; for .duckdb/.ddb set left.table/right.table in config)
-    required: true
+    description: "compare: left-hand report file (CSV, TSV, XLSX, or Parquet; for .duckdb/.ddb set left.table/right.table in config)"
+    required: false
+    default: ""
   right:
-    description: Right-hand report file (CSV, TSV, XLSX, or Parquet; for .duckdb/.ddb set left.table/right.table in config)
-    required: true
+    description: "compare: right-hand report file (CSV, TSV, XLSX, or Parquet; for .duckdb/.ddb set left.table/right.table in config)"
+    required: false
+    default: ""
   config:
-    description: Optional recon-diff YAML config path inside the repository
+    description: "compare: optional recon-diff YAML config path inside the repository"
     required: false
     default: ""
   key:
-    description: Comma-separated key columns; overrides config key.columns
+    description: "compare / multi: comma-separated key columns; overrides config key.columns"
     required: false
     default: ""
   value:
-    description: Comma-separated value columns applied to both sides; overrides config value_columns
+    description: "compare / multi: comma-separated value columns applied to all sides; overrides config value_columns"
+    required: false
+    default: ""
+  inputs:
+    description: "multi / weekly: newline-separated NAME=PATH (multi) or LABEL=PATH (weekly) entries"
+    required: false
+    default: ""
+  previous:
+    description: "baseline: previous diff-result.json path"
+    required: false
+    default: ""
+  current:
+    description: "baseline: current diff-result.json path"
+    required: false
+    default: ""
+  dir:
+    description: "weekly: directory scanned recursively for diff-result.json snapshots"
+    required: false
+    default: ""
+  batch_file:
+    description: "batch: YAML batch definition file"
+    required: false
+    default: ""
+  fail_fast:
+    description: "batch: stop after the first non-zero exit code when true"
+    required: false
+    default: "false"
+  left_block:
+    description: "compare: left XLSX/CSV data block selector: auto (default), none, index, or A1 coordinate such as C3"
+    required: false
+    default: ""
+  right_block:
+    description: "compare: right XLSX/CSV data block selector: auto (default), none, index, or A1 coordinate such as C3"
+    required: false
+    default: ""
+  blocks:
+    description: "multi: newline-separated NAME=BLOCK block overrides (auto / none / index / A1 cell)"
+    required: false
+    default: ""
+  by_block:
+    description: "multi: reconcile every matching-position data block across all parties when true"
+    required: false
+    default: "false"
+  block_key:
+    description: "multi with by_block: newline-separated ANCHOR=COL1,COL2 key overrides (for example F4=sku)"
+    required: false
+    default: ""
+  block_value:
+    description: "multi with by_block: newline-separated ANCHOR=COL1,COL2 value overrides (for example F4=qty)"
     required: false
     default: ""
   out_dir:
-    description: Directory where report.md, report.html, diff.xlsx, and diff-result.json are written
+    description: Directory where the command reports are written (compare writes four files, other commands write three)
     required: false
     default: recon-diff-out
   comment:
@@ -58,10 +112,10 @@ outputs:
     description: "'true' when the comparison found differences, otherwise 'false'"
     value: ${{ steps.reconcile.outputs.has_differences }}
   report_path:
-    description: Absolute path to report.md on the runner
+    description: Absolute path to the primary Markdown report on the runner (report.md, multi-report.md, baseline-report.md, weekly-report.md, or batch-report.md)
     value: ${{ steps.reconcile.outputs.report_path }}
   out_dir:
-    description: Absolute path to the directory containing the four report files
+    description: Absolute path to the directory containing the command report files
     value: ${{ steps.reconcile.outputs.out_dir }}
 
 runs:
@@ -97,11 +151,24 @@ runs:
       shell: python
       env:
         RECON_DIFF_ACTION_PATH: ${{ github.action_path }}
+        RECON_DIFF_COMMAND: ${{ inputs.command }}
         RECON_DIFF_LEFT: ${{ inputs.left }}
         RECON_DIFF_RIGHT: ${{ inputs.right }}
         RECON_DIFF_CONFIG: ${{ inputs.config }}
         RECON_DIFF_KEY: ${{ inputs.key }}
         RECON_DIFF_VALUE: ${{ inputs.value }}
+        RECON_DIFF_INPUTS: ${{ inputs.inputs }}
+        RECON_DIFF_PREVIOUS: ${{ inputs.previous }}
+        RECON_DIFF_CURRENT: ${{ inputs.current }}
+        RECON_DIFF_DIR: ${{ inputs.dir }}
+        RECON_DIFF_BATCH_FILE: ${{ inputs.batch_file }}
+        RECON_DIFF_FAIL_FAST: ${{ inputs.fail_fast }}
+        RECON_DIFF_LEFT_BLOCK: ${{ inputs.left_block }}
+        RECON_DIFF_RIGHT_BLOCK: ${{ inputs.right_block }}
+        RECON_DIFF_BLOCKS: ${{ inputs.blocks }}
+        RECON_DIFF_BY_BLOCK: ${{ inputs.by_block }}
+        RECON_DIFF_BLOCK_KEY: ${{ inputs.block_key }}
+        RECON_DIFF_BLOCK_VALUE: ${{ inputs.block_value }}
         RECON_DIFF_OUT_DIR: ${{ inputs.out_dir }}
         RECON_DIFF_COMMENT: ${{ inputs.comment }}
         RECON_DIFF_FAIL_ON: ${{ inputs.fail_on }}

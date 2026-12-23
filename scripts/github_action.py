@@ -17,7 +17,18 @@ GITHUB_ACTIONS_LOGIN = "github-actions[bot]"
 MAX_COMMENT_CHARS = 60_000
 MAX_SUMMARY_BYTES = 900_000
 VALID_FAIL_ON = {"difference", "never"}
+VALID_COMMANDS = ("compare", "multi", "baseline", "weekly", "batch")
 REPORT_FILENAMES = ("report.md", "report.html", "diff.xlsx", "diff-result.json")
+REPORT_FILENAMES_BY_COMMAND: dict[str, tuple[str, ...]] = {
+    "compare": REPORT_FILENAMES,
+    "multi": ("multi-report.md", "multi-report.html", "multi-result.json"),
+    "baseline": ("baseline-report.md", "baseline-report.html", "baseline-result.json"),
+    "weekly": ("weekly-report.md", "weekly-report.html", "weekly-result.json"),
+    "batch": ("batch-report.md", "batch-report.html", "batch-result.json"),
+}
+PRIMARY_REPORT_BY_COMMAND: dict[str, str] = {
+    command: names[0] for command, names in REPORT_FILENAMES_BY_COMMAND.items()
+}
 EXCLUDED_ACTION_ENV = {
     "GITHUB_TOKEN",
     "GITHUB_ENV",
@@ -47,23 +58,77 @@ def _truthy(value: str | None, *, default: bool = False) -> bool:
 
 def build_command(
     *,
-    left: str,
-    right: str,
+    command: str = "compare",
+    left: str = "",
+    right: str = "",
     config: str = "",
     key: str = "",
     value: str = "",
     out_dir: str | Path,
+    inputs: str = "",
+    previous: str = "",
+    current: str = "",
+    directory: str = "",
+    batch_file: str = "",
+    fail_fast: bool = False,
+    left_block: str = "",
+    right_block: str = "",
+    blocks: str = "",
+    by_block: bool = False,
+    block_key: str = "",
+    block_value: str = "",
 ) -> list[str]:
-    """Build the same CLI invocation used by the Action."""
-    command = [sys.executable, "-m", "recon_diff", "compare", "--left", left, "--right", right]
-    if config:
-        command.extend(["--config", config])
-    if key:
-        command.extend(["--key", key])
-    if value:
-        command.extend(["--value", value])
-    command.extend(["--format", "md", "--out", str(out_dir)])
-    return command
+    """Build the CLI invocation used by the Action for the selected command."""
+    invocation = [sys.executable, "-m", "recon_diff"]
+    if command == "compare":
+        invocation.extend(["compare", "--left", left, "--right", right])
+        if config:
+            invocation.extend(["--config", config])
+        if key:
+            invocation.extend(["--key", key])
+        if value:
+            invocation.extend(["--value", value])
+        if left_block:
+            invocation.extend(["--left-block", left_block])
+        if right_block:
+            invocation.extend(["--right-block", right_block])
+    elif command == "multi":
+        invocation.append("multi")
+        for item in _input_lines(inputs):
+            invocation.extend(["--input", item])
+        if key:
+            invocation.extend(["--key", key])
+        if value:
+            invocation.extend(["--value", value])
+        for item in _input_lines(blocks):
+            invocation.extend(["--block", item])
+        if by_block:
+            invocation.append("--by-block")
+        for item in _input_lines(block_key):
+            invocation.extend(["--block-key", item])
+        for item in _input_lines(block_value):
+            invocation.extend(["--block-value", item])
+    elif command == "baseline":
+        invocation.extend(["baseline", "--previous", previous, "--current", current])
+    elif command == "weekly":
+        invocation.append("weekly")
+        for item in _input_lines(inputs):
+            invocation.extend(["--input", item])
+        if directory:
+            invocation.extend(["--dir", directory])
+    elif command == "batch":
+        invocation.extend(["batch", "--file", batch_file])
+        if fail_fast:
+            invocation.append("--fail-fast")
+    else:
+        raise ValueError(f"unsupported command: {command}")
+    invocation.extend(["--format", "md", "--out", str(out_dir)])
+    return invocation
+
+
+def _input_lines(raw: str) -> list[str]:
+    """Split a newline-separated NAME=PATH / LABEL=PATH input into non-empty entries."""
+    return [line.strip() for line in raw.splitlines() if line.strip()]
 
 
 def action_environment(env: Mapping[str, str]) -> dict[str, str]:
@@ -263,40 +328,93 @@ def run_action(
     comment_publisher: CommentPublisher = publish_pull_request_comment,
 ) -> int:
     """Execute the Action contract and return the effective exit code."""
+    command_name = env.get("RECON_DIFF_COMMAND", "").strip() or "compare"
     fail_on = env.get("RECON_DIFF_FAIL_ON", "").strip() or "difference"
     out_dir = _resolve_out_dir(env)
-    report_path = out_dir / "report.md"
+    report_path = out_dir / PRIMARY_REPORT_BY_COMMAND.get(command_name, "report.md")
     left = env.get("RECON_DIFF_LEFT", "").strip()
     right = env.get("RECON_DIFF_RIGHT", "").strip()
+    inputs = env.get("RECON_DIFF_INPUTS", "")
+    previous = env.get("RECON_DIFF_PREVIOUS", "").strip()
+    current = env.get("RECON_DIFF_CURRENT", "").strip()
+    directory = env.get("RECON_DIFF_DIR", "").strip()
+    batch_file = env.get("RECON_DIFF_BATCH_FILE", "").strip()
+    fail_fast = _truthy(env.get("RECON_DIFF_FAIL_FAST"), default=False)
+    left_block = env.get("RECON_DIFF_LEFT_BLOCK", "").strip()
+    right_block = env.get("RECON_DIFF_RIGHT_BLOCK", "").strip()
+    blocks = env.get("RECON_DIFF_BLOCKS", "")
+    by_block = _truthy(env.get("RECON_DIFF_BY_BLOCK"), default=False)
+    block_key = env.get("RECON_DIFF_BLOCK_KEY", "")
+    block_value = env.get("RECON_DIFF_BLOCK_VALUE", "")
 
     problem: str | None = None
     if fail_on not in VALID_FAIL_ON:
         problem = f"unsupported fail_on value: {fail_on}（可选 difference 或 never）"
-    elif not left:
-        problem = "missing required input: left"
-    elif not right:
-        problem = "missing required input: right"
+    elif command_name not in VALID_COMMANDS:
+        problem = (
+            f"unsupported command value: {command_name}"
+            "（可选 compare / multi / baseline / weekly / batch）"
+        )
+    elif command_name == "compare":
+        if not left:
+            problem = "missing required input: left"
+        elif not right:
+            problem = "missing required input: right"
+    elif command_name == "multi":
+        if not _input_lines(inputs):
+            problem = "missing required input: inputs"
+        elif not env.get("RECON_DIFF_KEY", "").strip():
+            problem = "missing required input: key"
+    elif command_name == "baseline":
+        if not previous:
+            problem = "missing required input: previous"
+        elif not current:
+            problem = "missing required input: current"
+    elif command_name == "weekly":
+        if not _input_lines(inputs) and not directory:
+            problem = "missing required input: inputs or directory"
+    elif command_name == "batch" and not batch_file:
+        problem = "missing required input: batch_file"
 
     raw_exit = 2
     if problem is not None:
         report = _diagnostic_report(2, problem)
         print(problem, file=sys.stderr)
     else:
-        command = build_command(
+        command_line = build_command(
+            command=command_name,
             left=left,
             right=right,
             config=env.get("RECON_DIFF_CONFIG", "").strip(),
             key=env.get("RECON_DIFF_KEY", "").strip(),
             value=env.get("RECON_DIFF_VALUE", "").strip(),
             out_dir=out_dir,
+            inputs=inputs,
+            previous=previous,
+            current=current,
+            directory=directory,
+            batch_file=batch_file,
+            fail_fast=fail_fast,
+            left_block=left_block,
+            right_block=right_block,
+            blocks=blocks,
+            by_block=by_block,
+            block_key=block_key,
+            block_value=block_value,
         )
         try:
-            completed = command_runner(command)
+            completed = command_runner(command_line)
             raw_exit = completed.returncode if completed.returncode in {0, 1, 2} else 2
             if completed.stderr.strip():
                 print(completed.stderr.rstrip(), file=sys.stderr)
             if raw_exit in {0, 1}:
                 report = _report_from_outputs(completed, report_path)
+            elif (
+                command_name == "batch" and report_path.is_file() and report_path.stat().st_size > 0
+            ):
+                report = _normalize_report(
+                    report_path.read_text(encoding="utf-8", errors="replace")
+                )
             else:
                 detail = completed.stderr.strip() or completed.stdout.strip()
                 report = _diagnostic_report(raw_exit, detail)

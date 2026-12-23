@@ -4,17 +4,47 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from recon_diff.baseline import BaselineResult, compare_baseline_files
 from recon_diff.compare import run_compare
 from recon_diff.config import CompareOptions, load_config, resolve_compare_options
 from recon_diff.errors import ConfigError, ReconError
 from recon_diff.explain import explain_run
-from recon_diff.io.writers import ReportFiles, write_reports
+from recon_diff.io.blocks import parse_block_selector
+from recon_diff.io.writers import (
+    BaselineReportFiles,
+    MultiReportFiles,
+    ReportFiles,
+    WeeklyReportFiles,
+    write_baseline_reports,
+    write_multi_reports,
+    write_reports,
+    write_weekly_reports,
+)
 from recon_diff.models import DiffItem
-from recon_diff.report import ReportView, build_report, format_amount
+from recon_diff.multi import (
+    MultiBlockResult,
+    MultiInput,
+    MultiResult,
+    parse_multi_inputs,
+    run_multi,
+    run_multi_blocks,
+)
+from recon_diff.report import (
+    ReportView,
+    build_report,
+    format_amount,
+    format_ratio,
+    render_baseline_markdown,
+    render_multi_blocks_markdown,
+    render_multi_markdown,
+    render_weekly_markdown,
+)
 from recon_diff.report.common import ReportExplanation, ReportItem, text_value
+from recon_diff.weekly import WeeklyInput, WeeklyResult, parse_weekly_inputs, run_weekly
 
 TEMPLATE_PATH = Path(__file__).resolve().parent / "templates" / "recon-diff.yaml.tpl"
 MAX_VISIBLE_ITEMS = 1500
@@ -25,6 +55,8 @@ KIND_FILTER_LABELS: dict[str, str] = {"added": "新增", "removed": "缺失", "c
 KEY_MODES: tuple[str, ...] = ("exact", "fuzzy")
 ENGINE_MODES: tuple[str, ...] = ("auto", "memory", "stream")
 NORMALIZE_OPS: tuple[str, ...] = ("trim", "case", "width")
+CARD_KEYS: tuple[str, ...] = ("diff", "added", "removed", "changed", "delta", "explained")
+ExportFiles = ReportFiles | MultiReportFiles | BaselineReportFiles | WeeklyReportFiles
 
 
 @dataclass(frozen=True)
@@ -44,6 +76,71 @@ class CompareRequest:
     no_explain: bool = False
     left_table: str = ""
     right_table: str = ""
+    left_block: str = ""
+    right_block: str = ""
+
+
+@dataclass(frozen=True)
+class MultiRequest:
+    """Raw form values for the multi-party reconciliation mode."""
+
+    inputs: str = ""
+    key: str = ""
+    value: str = ""
+    blocks: str = ""
+    by_block: bool = False
+    block_key: str = ""
+    block_value: str = ""
+    abs_tolerance: str = ""
+    rel_tolerance: str = ""
+
+
+@dataclass(frozen=True)
+class MultiOptions:
+    """Validated multi-party request ready to execute."""
+
+    inputs: list[MultiInput]
+    key_columns: list[str]
+    value_columns: list[str] | None
+    by_block: bool
+    block_key_columns: dict[str, list[str]]
+    block_value_columns: dict[str, list[str]]
+    abs_tolerance: float
+    rel_tolerance: float
+
+
+@dataclass(frozen=True)
+class BaselineRequest:
+    """Raw form values for the baseline comparison mode."""
+
+    previous: str = ""
+    current: str = ""
+
+
+@dataclass(frozen=True)
+class WeeklyRequest:
+    """Raw form values for the weekly summary mode."""
+
+    inputs: str = ""
+    directory: str = ""
+
+
+@dataclass(frozen=True)
+class ModeSummary:
+    """Headless summary used by the desktop dashboard for non-compare modes."""
+
+    mode: str
+    title: str
+    subtitle: str
+    card_titles: tuple[str, ...]
+    card_values: tuple[str, ...]
+    card_tones: tuple[str, ...]
+    meta: str
+    health: str
+    status: str
+    message: str
+    footnote: str
+    metrics: tuple[tuple[str, str], ...]
 
 
 @dataclass(frozen=True)
@@ -114,6 +211,33 @@ def _split_columns(raw: str) -> list[str] | None:
     return columns or None
 
 
+def _split_specs(raw: str) -> list[str]:
+    return [part.strip() for part in re.split(r"[\n;；]", raw) if part.strip()]
+
+
+def _parse_block_overrides(raw: str, *, option: str) -> dict[str, list[str]]:
+    overrides: dict[str, list[str]] = {}
+    for spec in _split_specs(raw):
+        if "=" not in spec:
+            raise ConfigError(f"{option} 需要 ANCHOR=COL1,COL2 格式，收到: {spec}")
+        anchor_raw, columns_raw = (part.strip() for part in spec.split("=", 1))
+        if not anchor_raw or not columns_raw:
+            raise ConfigError(f"{option} 的 ANCHOR 与列名都不能为空，收到: {spec}")
+        try:
+            selector = parse_block_selector(anchor_raw)
+        except ValueError as exc:
+            raise ConfigError(f"{option} 的 ANCHOR 无效: {exc}") from exc
+        if selector.mode != "cell":
+            raise ConfigError(f"{option} 的 ANCHOR 必须是数据块坐标（如 F4），收到: {anchor_raw}")
+        if selector.canonical in overrides:
+            raise ConfigError(f"{option} 重复指定数据块: {selector.canonical}")
+        columns = _split_columns(columns_raw)
+        if not columns:
+            raise ConfigError(f"{option} 的列名不能为空，收到: {spec}")
+        overrides[selector.canonical] = columns
+    return overrides
+
+
 def build_compare_options(request: CompareRequest) -> CompareOptions:
     """Validate the form values and merge them with the optional YAML config."""
 
@@ -149,30 +273,144 @@ def build_compare_options(request: CompareRequest) -> CompareOptions:
         key_mode=key_mode,
         normalize_add=normalize,
         no_explain=request.no_explain,
+        left_block=request.left_block.strip() or None,
+        right_block=request.right_block.strip() or None,
     )
 
 
+def build_multi_options(request: MultiRequest) -> MultiOptions:
+    """Validate multi-party form values and parse data block selectors."""
+
+    specs = _split_specs(request.inputs)
+    block_specs = _split_specs(request.blocks)
+    if request.by_block and block_specs:
+        raise ConfigError("按数据块对账不能与指定数据块同时使用")
+    if (request.block_key.strip() or request.block_value.strip()) and not request.by_block:
+        raise ConfigError("数据块主键 / 值列覆盖仅可与「按数据块对账」同时使用")
+    inputs = parse_multi_inputs(specs, blocks=block_specs)
+    key_columns = _split_columns(request.key)
+    if not key_columns:
+        raise ConfigError("多方对账需要主键列")
+    abs_tolerance = _parse_tolerance(request.abs_tolerance, label="绝对容差")
+    rel_tolerance = _parse_tolerance(request.rel_tolerance, label="相对容差")
+    return MultiOptions(
+        inputs=inputs,
+        key_columns=key_columns,
+        value_columns=_split_columns(request.value),
+        by_block=request.by_block,
+        block_key_columns=_parse_block_overrides(request.block_key, option="数据块主键覆盖"),
+        block_value_columns=_parse_block_overrides(request.block_value, option="数据块值列覆盖"),
+        abs_tolerance=0.01 if abs_tolerance is None else abs_tolerance,
+        rel_tolerance=0.0 if rel_tolerance is None else rel_tolerance,
+    )
+
+
+def build_baseline_files(request: BaselineRequest) -> tuple[Path, Path]:
+    """Validate the two snapshot paths used by the baseline mode."""
+
+    previous = _required_file(request.previous, label="旧快照文件")
+    current = _required_file(request.current, label="新快照文件")
+    return previous, current
+
+
+def build_weekly_inputs(request: WeeklyRequest) -> list[WeeklyInput]:
+    """Validate weekly inputs / directory and return at least two snapshots."""
+
+    specs = _split_specs(request.inputs)
+    directory_text = request.directory.strip()
+    directory: Path | None = None
+    if directory_text:
+        directory = Path(directory_text).expanduser()
+        if not directory.exists():
+            raise ConfigError(f"快照目录不存在: {directory}")
+        if not directory.is_dir():
+            raise ConfigError(f"快照目录不是文件夹: {directory}")
+    return parse_weekly_inputs(specs, directory=directory)
+
+
 class GuiController:
-    """Runs compare + attribution for the desktop window and owns the latest report."""
+    """Runs compare / multi / baseline / weekly for the desktop window and owns the latest report."""
 
     def __init__(self) -> None:
+        self.mode = "compare"
         self.view: ReportView | None = None
-        self.last_export: ReportFiles | None = None
+        self.multi_result: MultiResult | MultiBlockResult | None = None
+        self.baseline_result: BaselineResult | None = None
+        self.weekly_result: WeeklyResult | None = None
+        self.last_export: ExportFiles | None = None
         self._diff_items: dict[str, DiffItem] = {}
 
     @property
     def has_result(self) -> bool:
-        return self.view is not None
+        return any(
+            result is not None
+            for result in (
+                self.view,
+                self.multi_result,
+                self.baseline_result,
+                self.weekly_result,
+            )
+        )
+
+    def _clear_results(self) -> None:
+        self.view = None
+        self.multi_result = None
+        self.baseline_result = None
+        self.weekly_result = None
+        self.last_export = None
+        self._diff_items = {}
 
     def run(self, request: CompareRequest) -> ReportView:
         options = build_compare_options(request)
         run = run_compare(options)
         attribution = explain_run(run) if options.explain_enabled else None
         view = build_report(run.result, attribution, run.context)
+        self._clear_results()
+        self.mode = "compare"
         self.view = view
-        self.last_export = None
         self._diff_items = {item.item_id: item for item in run.result.diff_items()}
         return view
+
+    def run_multi(self, request: MultiRequest) -> MultiResult | MultiBlockResult:
+        options = build_multi_options(request)
+        if options.by_block:
+            result: MultiResult | MultiBlockResult = run_multi_blocks(
+                options.inputs,
+                key_columns=options.key_columns,
+                value_columns=options.value_columns,
+                block_key_columns=options.block_key_columns,
+                block_value_columns=options.block_value_columns,
+                abs_tolerance=options.abs_tolerance,
+                rel_tolerance=options.rel_tolerance,
+            )
+        else:
+            result = run_multi(
+                options.inputs,
+                key_columns=options.key_columns,
+                value_columns=options.value_columns,
+                abs_tolerance=options.abs_tolerance,
+                rel_tolerance=options.rel_tolerance,
+            )
+        self._clear_results()
+        self.mode = "multi"
+        self.multi_result = result
+        return result
+
+    def run_baseline(self, request: BaselineRequest) -> BaselineResult:
+        previous, current = build_baseline_files(request)
+        result = compare_baseline_files(previous, current)
+        self._clear_results()
+        self.mode = "baseline"
+        self.baseline_result = result
+        return result
+
+    def run_weekly(self, request: WeeklyRequest) -> WeeklyResult:
+        inputs = build_weekly_inputs(request)
+        result = run_weekly(inputs)
+        self._clear_results()
+        self.mode = "weekly"
+        self.weekly_result = result
+        return result
 
     def diff_item(self, item_id: str) -> DiffItem | None:
         return self._diff_items.get(item_id)
@@ -183,6 +421,283 @@ class GuiController:
         files = write_reports(out_dir, self.view)
         self.last_export = files
         return files
+
+    def export_current(self, out_dir: str | Path) -> ExportFiles:
+        """Export the active mode's report bundle."""
+
+        if self.mode == "multi":
+            if self.multi_result is None:
+                raise ReconError("尚无可导出的对账结果，请先运行对账")
+            multi_files = write_multi_reports(out_dir, self.multi_result)
+            self.last_export = multi_files
+            return multi_files
+        if self.mode == "baseline":
+            if self.baseline_result is None:
+                raise ReconError("尚无可导出的对账结果，请先运行对账")
+            baseline_files = write_baseline_reports(out_dir, self.baseline_result)
+            self.last_export = baseline_files
+            return baseline_files
+        if self.mode == "weekly":
+            if self.weekly_result is None:
+                raise ReconError("尚无可导出的对账结果，请先运行对账")
+            weekly_files = write_weekly_reports(out_dir, self.weekly_result)
+            self.last_export = weekly_files
+            return weekly_files
+        return self.export(out_dir)
+
+
+def multi_markdown(result: MultiResult | MultiBlockResult) -> str:
+    if isinstance(result, MultiBlockResult):
+        return render_multi_blocks_markdown(result)
+    return render_multi_markdown(result)
+
+
+def summarize_multi(result: MultiResult | MultiBlockResult) -> ModeSummary:
+    """Build the six dashboard cards and status text for multi-party results."""
+
+    parties = "、".join(party.name for party in result.parties)
+    if isinstance(result, MultiBlockResult):
+        blocks = len(result.blocks)
+        unmatched = len(result.unmatched_blocks)
+        total = result.total_keys
+        agree = result.agree_keys
+        missing = result.missing_keys
+        conflict = result.conflict_keys
+        issues = missing + conflict + unmatched
+        card_titles = (
+            "问题合计",
+            "未匹配数据块",
+            "缺失主键",
+            "冲突主键",
+            "同位置数据块",
+            "一致主键",
+        )
+        card_values = (
+            str(issues),
+            str(unmatched),
+            str(missing),
+            str(conflict),
+            str(blocks),
+            f"{agree}/{total}",
+        )
+        tones = (
+            "negative" if issues else "positive",
+            "negative" if unmatched else "positive",
+            "negative" if missing else "positive",
+            "changed" if conflict else "positive",
+            "accent",
+            "accent",
+        )
+        health = (
+            f"共 {len(result.parties)} 方 · 对齐 {blocks} 个位置 · 一致 {agree}/{total} 主键"
+            + (f" · 未匹配数据块 {unmatched} 个" if unmatched else "")
+        )
+        status = (
+            f"同位置数据块多方对账完成 · {issues} 项问题"
+            if issues
+            else "同位置数据块多方对账完成 · 全部一致"
+        )
+        metrics = (
+            ("参与方", f"{len(result.parties)} 方"),
+            ("同位置数据块", f"{blocks} 个"),
+            ("一致主键", f"{agree}/{total}"),
+            ("缺失主键", str(missing)),
+            ("冲突主键", str(conflict)),
+        )
+        message = (
+            f"共 {issues} 项待核对问题；完整结论见「报告正文」。"
+            if issues
+            else "所有同位置数据块均一致。"
+        )
+        return ModeSummary(
+            mode="multi",
+            title="同位置数据块多方对账完成",
+            subtitle=f"按相同坐标的数据块对齐 · 参与方：{parties}",
+            card_titles=card_titles,
+            card_values=card_values,
+            card_tones=tones,
+            meta=f"参与方：{parties} · 按同位置数据块对齐",
+            health=health,
+            status=status,
+            message=message,
+            footnote=f"对齐数据块 {blocks} 个 · 未匹配 {unmatched} 个",
+            metrics=metrics,
+        )
+    total = result.total_keys
+    agree = result.agree_keys
+    missing = result.missing_keys
+    conflict = result.conflict_keys
+    issues = missing + conflict
+    return ModeSummary(
+        mode="multi",
+        title="多方对账完成",
+        subtitle=f"{len(result.parties)} 方参与 · 两两组合 {len(result.pairs)} 对",
+        card_titles=("问题主键", "有差异两两组合", "缺失主键", "冲突主键", "主键总数", "一致主键"),
+        card_values=(
+            str(issues),
+            str(result.pair_diff_count),
+            str(missing),
+            str(conflict),
+            str(total),
+            str(agree),
+        ),
+        card_tones=(
+            "negative" if issues else "positive",
+            "negative" if result.pair_diff_count else "positive",
+            "negative" if missing else "positive",
+            "changed" if conflict else "positive",
+            "accent",
+            "accent",
+        ),
+        meta=f"参与方：{parties} · 主键 {total} 个",
+        health=(
+            f"共 {total} 个主键 · 一致 {agree} · 缺失 {missing} · 冲突 {conflict} · "
+            f"两两组合 {len(result.pairs)} 对"
+        ),
+        status=f"多方对账完成 · {issues} 项问题" if issues else "多方对账完成 · 全部一致",
+        message=(
+            f"共 {issues} 项待核对问题；完整结论见「报告正文」。"
+            if issues
+            else "所有参与方在主键与值列上均一致。"
+        ),
+        footnote=f"两两组合中有差异 {result.pair_diff_count} 对",
+        metrics=(
+            ("参与方", f"{len(result.parties)} 方"),
+            ("主键总数", str(total)),
+            ("一致主键", str(agree)),
+            ("缺失主键", str(missing)),
+            ("冲突主键", str(conflict)),
+        ),
+    )
+
+
+def summarize_baseline(result: BaselineResult) -> ModeSummary:
+    """Build the six dashboard cards and status text for baseline results."""
+
+    new_count = len(result.new_entries)
+    resolved = len(result.resolved_entries)
+    persistent = len(result.persistent_entries)
+    changed = result.persistent_changed_count
+    current_ratio = format_ratio(result.current_explained_ratio)
+    return ModeSummary(
+        mode="baseline",
+        title="基线对比完成",
+        subtitle="比较两份 diff-result.json 的新增 / 已解决 / 持续差异",
+        card_titles=(
+            "当前差异数",
+            "新增差异",
+            "已解决差异",
+            "持续且变化",
+            "差异净额变化",
+            "当前解释率",
+        ),
+        card_values=(
+            str(result.current_diff_count),
+            str(new_count),
+            str(resolved),
+            str(changed),
+            format_amount(result.amount_delta_change, signed=True),
+            current_ratio,
+        ),
+        card_tones=(
+            "negative" if result.current_diff_count else "positive",
+            "negative" if new_count else "positive",
+            "accent" if resolved else "muted",
+            "changed" if changed else "muted",
+            "negative" if result.amount_delta_change > 0 else "positive",
+            "accent" if result.current_explained_ratio is not None else "muted",
+        ),
+        meta=f"旧快照 {result.previous_diff_count} 项 → 新快照 {result.current_diff_count} 项",
+        health=(
+            f"新增 {new_count} · 已解决 {resolved} · 持续 {persistent}（变化 {changed}） · "
+            f"差异净额变化 {format_amount(result.amount_delta_change, signed=True)}"
+        ),
+        status=(
+            "基线对比完成 · 出现新增差异"
+            if result.has_new_differences
+            else "基线对比完成 · 无新增差异"
+        ),
+        message=(
+            f"旧快照：{result.previous_file}；新快照：{result.current_file}。"
+            "完整结论见「报告正文」。"
+        ),
+        footnote=(
+            f"持续差异中 {changed} 项发生变化"
+            if changed
+            else f"持续差异 {persistent} 项，数值与说明均未变化"
+        ),
+        metrics=(
+            ("新增差异", str(new_count)),
+            ("已解决", str(resolved)),
+            ("持续差异", str(persistent)),
+            ("当前差异", str(result.current_diff_count)),
+            ("当前解释率", current_ratio),
+        ),
+    )
+
+
+def summarize_weekly(result: WeeklyResult) -> ModeSummary:
+    """Build the six dashboard cards and status text for weekly results."""
+
+    latest = result.latest_snapshot
+    first = result.first_snapshot
+    coverage = "" if result.attribution_complete else " · 部分快照未含归因"
+    return ModeSummary(
+        mode="weekly",
+        title="周报汇总完成",
+        subtitle=f"汇总 {result.snapshot_count} 期 diff-result.json 快照",
+        card_titles=(
+            "最新差异数",
+            "累计新增",
+            "累计解决",
+            "累计持续",
+            "最新净额差额",
+            "最新解释率",
+        ),
+        card_values=(
+            str(latest.diff_count),
+            str(result.new_total),
+            str(result.resolved_total),
+            str(result.persistent_total),
+            format_amount(latest.total_amount_delta, signed=True),
+            format_ratio(latest.explained_ratio),
+        ),
+        card_tones=(
+            "negative" if latest.diff_count else "positive",
+            "negative" if result.new_total else "positive",
+            "accent" if result.resolved_total else "muted",
+            "changed" if result.persistent_total else "muted",
+            "accent",
+            "accent" if latest.explained_ratio is not None else "muted",
+        ),
+        meta=f"共 {result.snapshot_count} 期 · {first.label} → {latest.label}",
+        health=(
+            f"累计新增 {result.new_total} · 解决 {result.resolved_total} · "
+            f"持续 {result.persistent_total} · 最新新增 {result.latest_new_count}{coverage}"
+        ),
+        status=(
+            "周报汇总完成 · 最新一期出现新增差异"
+            if result.has_new_differences
+            else "周报汇总完成 · 无新增差异"
+        ),
+        message=f"最新一期：{latest.label}，差异 {latest.diff_count} 项。完整结论见「报告正文」。",
+        footnote=f"快照：{first.label} → {latest.label}",
+        metrics=(
+            ("快照期数", str(result.snapshot_count)),
+            ("累计新增", str(result.new_total)),
+            ("累计解决", str(result.resolved_total)),
+            ("累计持续", str(result.persistent_total)),
+            ("最新差异", str(latest.diff_count)),
+        ),
+    )
+
+
+def baseline_markdown(result: BaselineResult) -> str:
+    return render_baseline_markdown(result)
+
+
+def weekly_markdown(result: WeeklyResult) -> str:
+    return render_weekly_markdown(result)
 
 
 def build_explanation_rows(view: ReportView) -> tuple[ExplanationRow, ...]:
@@ -395,21 +910,36 @@ def write_template(target: str | Path, *, overwrite: bool = False) -> Path:
 
 __all__ = [
     "ALL_KINDS",
+    "CARD_KEYS",
     "ENGINE_MODES",
     "KIND_FILTER_LABELS",
     "KEY_MODES",
     "MAX_DETAIL_LINES",
     "MAX_VISIBLE_ITEMS",
     "NORMALIZE_OPS",
+    "BaselineRequest",
     "CompareRequest",
     "DetailContent",
     "ExplanationRow",
     "GuiController",
     "ItemFilter",
+    "ModeSummary",
+    "MultiOptions",
+    "MultiRequest",
+    "WeeklyRequest",
+    "baseline_markdown",
     "build_compare_options",
     "build_explanation_rows",
+    "build_baseline_files",
+    "build_multi_options",
+    "build_weekly_inputs",
     "explanation_detail",
     "filter_items",
     "item_detail",
+    "multi_markdown",
+    "summarize_baseline",
+    "summarize_multi",
+    "summarize_weekly",
+    "weekly_markdown",
     "write_template",
 ]
