@@ -23,6 +23,19 @@ A2,2026-10-31 10:00:00,PAID,CNY,200.00
 A4,2026-10-31 11:30:00,PAID,CNY,350.00
 """
 
+_BLOCK_LEFT_CSV = """销售报表
+,order_id,amount
+,A1,100.00
+,A2,200.00
+,A3,300.00
+"""
+
+_BLOCK_RIGHT_CSV = """销售报表
+,order_id,amount
+,A1,100.00
+,A2,250.00
+"""
+
 _CONFIG_YAML = """version: 1
 left:
   name: "左表 · 订单导出"
@@ -99,7 +112,7 @@ def _write_fixture(base: Path) -> tuple[Path, Path, Path]:
 
 
 def run_gui_self_test() -> None:
-    """Exercise compare, dashboard, detail, filtering, export, and template through real Tk."""
+    """Exercise compare, blocks, multi/baseline/weekly, export, and template through real Tk."""
 
     import tkinter as tk
     from tkinter import filedialog, messagebox
@@ -233,6 +246,104 @@ def run_gui_self_test() -> None:
             app.open_report()
             _expect(bool(opened) and opened[0].endswith("report.html"), "未调用浏览器打开报告")
 
+            # 数据块识别：标题行 + 前置空列，表头从 B2 开始。
+            block_left = base / "block_left.csv"
+            block_right = base / "block_right.csv"
+            block_left.write_text(_BLOCK_LEFT_CSV, encoding="utf-8")
+            block_right.write_text(_BLOCK_RIGHT_CSV, encoding="utf-8")
+            app.set_mode("compare")
+            app.left_var.set(str(block_left))
+            app.right_var.set(str(block_right))
+            app.config_var.set("")
+            app.key_var.set("order_id")
+            app.value_var.set("amount")
+            app.left_block_var.set("auto")
+            app.right_block_var.set("auto")
+            app.explain_var.set(False)
+            app.run_compare()
+            _wait_for(root, lambda: not app._busy, "数据块对比", errors=errors)
+            _expect(app.dashboard_cards["diff"][1].cget("text") == "2", "数据块对比差异应为 2")
+            _expect(
+                app.dashboard_cards["delta"][1].cget("text") == "-250.00",
+                "数据块对比总差额应为 -250.00",
+            )
+            _expect(
+                app.dashboard_cards["changed"][1].cget("text") == "1",
+                "数据块对比变更应为 1",
+            )
+            _expect(
+                app.dashboard_cards["removed"][1].cget("text") == "1",
+                "数据块对比缺失应为 1",
+            )
+            _expect("左表 3 行" in app.result_meta_var.get(), "数据块对比行数不正确")
+            _expect("右表 2 行" in app.result_meta_var.get(), "数据块对比行数不正确")
+
+            # 多方对比：按同位置数据块 B2 对齐。
+            app.set_mode("multi")
+            app.multi_inputs_var.set(f"BI={block_left};DW={block_right}")
+            app.multi_key_var.set("order_id")
+            app.multi_by_block_var.set(True)
+            app.multi_block_key_var.set("B2=order_id")
+            app.multi_block_value_var.set("B2=amount")
+            app.run_multi()
+            _wait_for(root, lambda: not app._busy, "同位置数据块多方对账", errors=errors)
+            _expect(app.dashboard_cards["diff"][1].cget("text") == "2", "多方对账问题应为 2")
+            _expect(app.dashboard_titles["diff"].cget("text") == "问题合计", "多模式卡片标题错误")
+            _expect("对齐 1 个位置" in app.health_var.get(), "多方对账未显示数据块对齐信息")
+            _expect(
+                app.notebook.tab(app.notebook.select(), "text")  # type: ignore[no-untyped-call]
+                == "报告正文",
+                "多模式结果未切到报告正文",
+            )
+            _expect(
+                "按同位置数据块" in app.report_text.get("1.0", "end-1c"),
+                "多方对账报告正文不完整",
+            )
+            _expect(
+                app.detail_title_var.get() == "同位置数据块多方对账完成", "多方对账详情标题错误"
+            )
+            multi_out = base / "out-multi"
+            export_dir = multi_out
+            app.export_reports()
+            for name in ("multi-report.md", "multi-report.html", "multi-result.json"):
+                _expect((multi_out / name).is_file(), f"多方对账导出缺少 {name}")
+            _expect("已导出三件套" in app.status_var.get(), "多方对账导出状态错误")
+            opened.clear()
+            app.open_report()
+            _expect(bool(opened) and opened[0].endswith("multi-report.html"), "未打开多方对账报告")
+
+            snapshot = (base / "out" / "diff-result.json").resolve()
+
+            # 基线对比：用同一份快照验证流程与导出。
+            app.set_mode("baseline")
+            app.baseline_previous_var.set(str(snapshot))
+            app.baseline_current_var.set(str(snapshot))
+            app.run_baseline()
+            _wait_for(root, lambda: not app._busy, "基线对比", errors=errors)
+            _expect(app.dashboard_cards["diff"][1].cget("text") == "2", "基线对比当前差异应为 2")
+            _expect(app.dashboard_cards["added"][1].cget("text") == "0", "基线对比新增应为 0")
+            _expect(app.detail_title_var.get() == "基线对比完成", "基线对比详情标题错误")
+            baseline_out = base / "out-baseline"
+            export_dir = baseline_out
+            app.export_reports()
+            for name in ("baseline-report.md", "baseline-report.html", "baseline-result.json"):
+                _expect((baseline_out / name).is_file(), f"基线对比导出缺少 {name}")
+
+            # 周报汇总：两份快照输入。
+            app.set_mode("weekly")
+            app.weekly_inputs_var.set(f"W1={snapshot};W2={snapshot}")
+            app.run_weekly()
+            _wait_for(root, lambda: not app._busy, "周报汇总", errors=errors)
+            _expect(app.dashboard_cards["diff"][1].cget("text") == "2", "周报最新差异应为 2")
+            _expect(app.detail_title_var.get() == "周报汇总完成", "周报详情标题错误")
+            _expect("周报：" in app.report_text.get("1.0", "end-1c"), "周报报告正文不完整")
+            weekly_out = base / "out-weekly"
+            export_dir = weekly_out
+            app.export_reports()
+            for name in ("weekly-report.md", "weekly-report.html", "weekly-result.json"):
+                _expect((weekly_out / name).is_file(), f"周报导出缺少 {name}")
+
+            app.set_mode("compare")
             app.create_template()
             _expect(template_path.is_file(), "未写出配置模板")
             _expect("version: 1" in template_path.read_text(encoding="utf-8"), "配置模板内容错误")

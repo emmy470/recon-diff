@@ -438,3 +438,63 @@ def test_v05_plugin_docs_changelog_and_example_stay_in_sync() -> None:
     assert "sign_flip" in example
     assert "100.00%" in example
     assert "200.00" in example
+
+
+def test_v05_multimode_action_and_desktop_docs_stay_in_sync() -> None:
+    action_doc = _read("docs/github-action.md")
+    for term in (
+        "multi-mode-commands",
+        "by_block",
+        "block_key",
+        "block_value",
+        "batch_file",
+        "left_block",
+        "right_block",
+        "multi-report.md",
+        "baseline-report.md",
+        "weekly-report.md",
+        "batch-report.md",
+    ):
+        assert term in action_doc
+
+    desktop_doc = _read("docs/desktop.md")
+    for term in (
+        "按数据块对账",
+        "报告正文",
+        "基线对比",
+        "周报汇总",
+        "导出三件套",
+        "左表数据块",
+        "右表数据块",
+    ):
+        assert term in desktop_doc
+
+    workflow = _read(".github/workflows/action-self-test.yml")
+    for term in (
+        "multi-mode-commands",
+        "command: multi",
+        "command: baseline",
+        "command: weekly",
+        "command: batch",
+        "by_block",
+    ):
+        assert term in workflow
+
+    changelog = _read("CHANGELOG.md")
+    unreleased = changelog.split("## [0.4.0]", 1)[0]
+    for term in (
+        "D28",
+        "src/recon_diff/gui.py",
+        "src/recon_diff/gui_model.py",
+        "src/recon_diff/desktop_selftest.py",
+        "scripts/github_action.py",
+        "action.yml",
+        "tests/test_github_action.py",
+    ):
+        assert term in unreleased
+
+    for path in ("README.md", "README.en.md"):
+        text = _read(path)
+        assert "D28" in text
+        assert "docs/github-action.md" in text
+        assert "docs/desktop.md" in text

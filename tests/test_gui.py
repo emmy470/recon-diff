@@ -581,3 +581,221 @@ class TestActions:
             assert app._poll_id is not None
             app._on_destroy(SimpleNamespace(widget=root))
             assert app._poll_id is None
+
+
+class TestMultiModeGui:
+    def test_mode_switch_toggles_frames_and_buttons(self) -> None:
+        with _window() as root:
+            app = gui.ReconDiffApp(root)
+            assert app._mode == "compare"
+            assert app.compare_frame.grid_info() != {}
+            assert app.multi_frame.grid_info() == {}
+            assert app.export_button.cget("text") == "导出四件套…"
+            app.set_mode("multi")
+            assert app._mode == "multi"
+            assert app.multi_frame.grid_info() != {}
+            assert app.compare_frame.grid_info() == {}
+            assert app.export_button.cget("text") == "导出三件套…"
+            assert "多方" in app.status_var.get()
+            app.set_mode("baseline")
+            assert app.baseline_frame.grid_info() != {}
+            assert app.multi_frame.grid_info() == {}
+            app.set_mode("weekly")
+            assert app.weekly_frame.grid_info() != {}
+            assert app.baseline_frame.grid_info() == {}
+            app.set_mode("compare")
+            assert app.compare_frame.grid_info() != {}
+            with pytest.raises(ValueError, match="未知对账模式"):
+                app.set_mode("bogus")
+
+    def test_collect_request_includes_block_selectors(self) -> None:
+        with _window() as root:
+            app = gui.ReconDiffApp(root)
+            app.left_block_var.set("C3")
+            app.right_block_var.set("F4")
+            request = app._collect_request()
+            assert request.left_block == "C3"
+            assert request.right_block == "F4"
+            app.set_mode("multi")
+            app.multi_inputs_var.set("BI=a.xlsx;DW=b.xlsx")
+            app.multi_key_var.set("id")
+            app.multi_by_block_var.set(True)
+            app.multi_block_key_var.set("F4=sku")
+            multi_request = app._collect_multi_request()
+            assert multi_request.by_block is True
+            assert multi_request.block_key == "F4=sku"
+
+    def test_multi_by_block_runs_and_exports_three_files(
+        self, dialogs: _Dialogs, tmp_path: Path
+    ) -> None:
+        blocks = ROOT / "examples" / "blocks-recon"
+        with _window() as root:
+            app = gui.ReconDiffApp(root)
+            app.set_mode("multi")
+            app.multi_inputs_var.set(f"BI={blocks / 'left.xlsx'};DW={blocks / 'right.xlsx'}")
+            app.multi_key_var.set("id")
+            app.multi_by_block_var.set(True)
+            app.multi_block_key_var.set("F4=sku")
+            app.multi_block_value_var.set("F4=qty")
+            app.run_multi()
+            _wait_until(root, lambda: app.controller.has_result and not app._busy)
+            assert app.view is None
+            assert _card(app, "diff") == "4"
+            assert app.dashboard_titles["diff"].cget("text") == "问题合计"
+            assert app.dashboard_titles["explained"].cget("text") == "一致主键"
+            assert "对齐 2 个位置" in app.health_var.get()
+            assert app.notebook.tab(app.notebook.select(), "text") == "报告正文"
+            assert "按同位置数据块" in app.report_text.get("1.0", "end-1c")
+            assert app.detail_title_var.get() == "同位置数据块多方对账完成"
+            assert "用时" in app.status_var.get()
+            assert str(app.export_button["state"]) == "normal"
+
+            out = tmp_path / "out-multi"
+            dialogs.directory = str(out)
+            app.export_reports()
+            for name in ("multi-report.md", "multi-report.html", "multi-result.json"):
+                assert (out / name).is_file()
+            assert "已导出三件套" in app.status_var.get()
+            assert dialogs.infos[-1][0] == "导出完成"
+            assert str(app.open_report_button["state"]) == "normal"
+            app.open_report()
+            assert dialogs.opened[-1].endswith("multi-report.html")
+            assert dialogs.errors == []
+
+    def test_compare_block_options_and_title_restore(self, dialogs: _Dialogs) -> None:
+        blocks = ROOT / "examples" / "blocks-recon"
+        with _window() as root:
+            app = gui.ReconDiffApp(root)
+            app.set_mode("multi")
+            app.multi_inputs_var.set(f"BI={blocks / 'left.xlsx'};DW={blocks / 'right.xlsx'}")
+            app.multi_key_var.set("id")
+            app.run_multi()
+            _wait_until(root, lambda: app.controller.has_result and not app._busy)
+            assert app.dashboard_titles["diff"].cget("text") == "问题主键"
+
+            app.set_mode("compare")
+            app.left_var.set(str(blocks / "left.xlsx"))
+            app.right_var.set(str(blocks / "right.xlsx"))
+            app.key_var.set("sku")
+            app.value_var.set("qty")
+            app.left_block_var.set("F4")
+            app.right_block_var.set("F4")
+            app.explain_var.set(False)
+            app.run_compare()
+            _wait_until(
+                root,
+                lambda: (
+                    app.controller.mode == "compare" and app.controller.has_result and not app._busy
+                ),
+            )
+            assert app.dashboard_titles["diff"].cget("text") == "差异合计"
+            assert _card(app, "diff") == "2"
+            assert _card(app, "changed") == "1"
+            assert _card(app, "removed") == "1"
+            assert app.notebook.tab(app.notebook.select(), "text") == "差异清单"
+
+    def test_baseline_and_weekly_modes_run_and_export(
+        self, dialogs: _Dialogs, tmp_path: Path
+    ) -> None:
+        with _window() as root:
+            app = gui.ReconDiffApp(root)
+            app.left_var.set(GMV_LEFT)
+            app.right_var.set(GMV_RIGHT)
+            app.config_var.set(GMV_CONFIG)
+            app.run_compare()
+            _wait_until(root, lambda: app.controller.has_result and not app._busy)
+            snapshot_dir = tmp_path / "snapshot"
+            dialogs.directory = str(snapshot_dir)
+            app.export_reports()
+            snapshot = snapshot_dir / "diff-result.json"
+            assert snapshot.is_file()
+
+            app.set_mode("baseline")
+            app.baseline_previous_var.set(str(snapshot))
+            app.baseline_current_var.set(str(snapshot))
+            app.run_baseline()
+            _wait_until(
+                root,
+                lambda: (
+                    app.controller.mode == "baseline"
+                    and app.controller.has_result
+                    and not app._busy
+                ),
+            )
+            assert _card(app, "diff") == "6"
+            assert _card(app, "added") == "0"
+            assert app.dashboard_titles["added"].cget("text") == "新增差异"
+            assert app.detail_title_var.get() == "基线对比完成"
+            assert "无新增差异" in app.status_var.get()
+            assert app.notebook.tab(app.notebook.select(), "text") == "报告正文"
+            assert "基线对比报告" in app.report_text.get("1.0", "end-1c")
+            baseline_out = tmp_path / "out-baseline"
+            dialogs.directory = str(baseline_out)
+            app.export_reports()
+            for name in ("baseline-report.md", "baseline-report.html", "baseline-result.json"):
+                assert (baseline_out / name).is_file()
+            assert "已导出三件套" in app.status_var.get()
+
+            app.set_mode("weekly")
+            app.weekly_inputs_var.set(f"W1={snapshot};W2={snapshot}")
+            app.run_weekly()
+            _wait_until(
+                root,
+                lambda: (
+                    app.controller.mode == "weekly" and app.controller.has_result and not app._busy
+                ),
+            )
+            assert _card(app, "diff") == "6"
+            assert app.dashboard_titles["diff"].cget("text") == "最新差异数"
+            assert app.detail_title_var.get() == "周报汇总完成"
+            assert "无新增差异" in app.status_var.get()
+            weekly_out = tmp_path / "out-weekly"
+            dialogs.directory = str(weekly_out)
+            app.export_reports()
+            for name in ("weekly-report.md", "weekly-report.html", "weekly-result.json"):
+                assert (weekly_out / name).is_file()
+            assert "已导出三件套" in app.status_var.get()
+
+            app.open_report()
+            assert dialogs.opened[-1].endswith("weekly-report.html")
+            assert dialogs.errors == []
+
+    def test_multi_failure_uses_mode_specific_title(self, dialogs: _Dialogs) -> None:
+        with _window() as root:
+            app = gui.ReconDiffApp(root)
+            app.set_mode("multi")
+            app.multi_inputs_var.set("ONLY=one.csv")
+            app.multi_key_var.set("id")
+            app.run_multi()
+            _wait_until(root, lambda: not app._busy)
+            assert app.status_var.get().startswith("多方对账失败：")
+            assert dialogs.errors and dialogs.errors[-1][0] == "多方对账失败"
+            assert str(app.export_button["state"]) == "disabled"
+
+    def test_mode_pickers_update_variables(self, dialogs: _Dialogs, tmp_path: Path) -> None:
+        with _window() as root:
+            app = gui.ReconDiffApp(root)
+            left = tmp_path / "orders_left.csv"
+            right = tmp_path / "orders_right.csv"
+            left.write_text("id,amount\nA1,1\n", encoding="utf-8")
+            right.write_text("id,amount\nA1,2\n", encoding="utf-8")
+            dialogs.open_file = str(left)
+            app._choose_multi_input()
+            assert app.multi_inputs_var.get() == f"orders_left={left}"
+            dialogs.open_file = str(right)
+            app._choose_multi_input()
+            assert app.multi_inputs_var.get() == f"orders_left={left};orders_right={right}"
+
+            snapshot = tmp_path / "snap" / "diff-result.json"
+            snapshot.parent.mkdir()
+            snapshot.write_text("{}", encoding="utf-8")
+            dialogs.open_file = str(snapshot)
+            app._choose_baseline_previous()
+            assert app.baseline_previous_var.get() == str(snapshot)
+            app._choose_baseline_current()
+            assert app.baseline_current_var.get() == str(snapshot)
+            app._add_weekly_snapshot()
+            assert app.weekly_inputs_var.get() == f"snap={snapshot}"
+            dialogs.directory = str(tmp_path)
+            app._choose_weekly_dir()
+            assert app.weekly_dir_var.get() == str(tmp_path)

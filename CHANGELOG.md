@@ -42,6 +42,22 @@
   `RulePluginError`（CLI 退出码 2）；新增可安装示例 `examples/plugin-rule`（`sign_flip` 正负号录反插件 +
   合成数据 + 配置）、`docs/plugins.md` / `docs/plugins.en.md` 与 `tests/test_rule_plugins.py`；
   `docs/config.md` 第 6 节补充 `plugins` 字段，中英文 README 与路线图同步。
+- D28 多模式桌面端与 GitHub Action 扩展：Action（`action.yml` / `scripts/github_action.py`）新增
+  `command` 输入（`compare` 默认 / `multi` / `baseline` / `weekly` / `batch`），以及 `inputs` /
+  `previous` / `current` / `dir` / `batch_file` / `fail_fast` 与数据块选项 `left_block` /
+  `right_block` / `blocks` / `by_block` / `block_key` / `block_value`；`report_path` 与产物随命令切换
+  （`report.md` / `multi-report.md` / `baseline-report.md` / `weekly-report.md` /
+  `batch-report.md`），`batch` 退出码 2 但已写出非空 `batch-report.md` 时保留汇总报告；修复 `run_action`
+  中命令变量被 CLI 列表覆盖、导致 batch 分支永远不成立的问题。桌面端 `src/recon_diff/gui_model.py` 新增
+  `MultiRequest` / `BaselineRequest` / `WeeklyRequest`、`build_multi_options` /
+  `build_baseline_files` / `build_weekly_inputs`、`GuiController.run_multi` / `run_baseline` /
+  `run_weekly` / `export_current` 与 `summarize_multi` / `summarize_baseline` / `summarize_weekly`；
+  `src/recon_diff/gui.py` 新增「对账模式」下拉框与四方模式输入区（多方 `--by-block` / 数据块列覆盖、基线旧新快照、
+  周报输入与目录扫描）、双表数据块选择（`left_block` / `right_block`）、多模式「报告正文」标签页、
+  看板卡片标题语义切换与三件套导出；`src/recon_diff/desktop_selftest.py` 的 `--self-test` 增加非 A1 数据块对比、
+  同位置数据块多方对账、基线对比、周报汇总与三件套导出；`.github/workflows/action-self-test.yml`
+  新增 `multi-mode-commands` job 覆盖四种命令；`docs/github-action.md` / `docs/desktop.md` 与
+  `tests/test_github_action.py` / `tests/test_gui_model.py` / `tests/test_gui.py` 同步更新。
 
 ### Changed
 
