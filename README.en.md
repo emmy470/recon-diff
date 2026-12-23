@@ -13,13 +13,13 @@
 
 [![CI](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml?query=branch%3Amain)
 [![PyPI](https://img.shields.io/pypi/v/recon-diff.svg)](https://pypi.org/project/recon-diff/)
-[![Release](https://img.shields.io/github/v/release/emmy470/recon-diff)](https://github.com/emmy470/recon-diff/releases/tag/v0.4.0)
+[![Release](https://img.shields.io/github/v/release/emmy470/recon-diff)](https://github.com/emmy470/recon-diff/releases/tag/v0.5.0)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
-> **Status: v0.4.0 is published on PyPI and GitHub Releases.** The core library, CLI, desktop GUI, and periodic reconciliation are available: config validation and CSV / TSV / XLSX readers, read-only Parquet and DuckDB table / view readers (`recon-diff[duckdb]`), key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, a streaming exact-key engine for large files (`engine: auto | memory | stream` or `--stream/--no-stream`; fuzzy keys and XLSX stay on the in-memory path), the attribution engine with all 7 rules, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` / `multi` / `baseline` / `weekly` / `gui` subcommands with exit codes `0` / `1` / `2`, multi-party reconciliation / baseline comparison / weekly reports, a Tkinter desktop workspace and standalone executables for Windows / Linux / macOS (no Python required, no console window on Windows), 2 standalone reconciliation examples, 20 reproducible synthetic benchmarks, and a composite GitHub Action (reconcile + job summary + four-file artifact + PR comment; see the [Roadmap](#roadmap)).
-> Install with `pipx install recon-diff` ([PyPI project page](https://pypi.org/project/recon-diff/)); for Parquet / DuckDB / streaming install `pip install "recon-diff[duckdb]"` (with pipx use `pipx inject recon-diff duckdb`); desktop builds: [docs/desktop.md](docs/desktop.md); multi-party / baseline / weekly workflows: [docs/workflows.en.md](docs/workflows.en.md); release records: [GitHub Release v0.4.0](https://github.com/emmy470/recon-diff/releases/tag/v0.4.0).
-> **New in v0.4.0**: `recon-diff multi` (A/B/C cross-check, pairwise difference matrix, and per-key consistency issues), `recon-diff baseline` (new / resolved / persistent items and rule contribution changes between two diff snapshots), and `recon-diff weekly` (adjacent-period changes, recurring items, and rule totals across multiple snapshots); see [docs/workflows.en.md](docs/workflows.en.md).
+> **Status: v0.5.0 is published on PyPI and GitHub Releases.** The core library, CLI, desktop GUI, and periodic reconciliation are available: config validation and CSV / TSV / XLSX readers (table data blocks are detected by default, skipping leading blank rows / columns and title or note rows), read-only Parquet and DuckDB table / view readers (`recon-diff[duckdb]`), key normalization with exact / fuzzy matching, tolerance-aware comparison and the diff engine, a streaming exact-key engine for large files (`engine: auto | memory | stream` or `--stream/--no-stream`; fuzzy keys and XLSX stay on the in-memory path), the attribution engine with all 7 rules plus a custom rule plugin API, the four-format report layer (terminal summary, Markdown, single-file HTML, Excel diff workbook, and `diff-result.json`), the `compare` / `explain` / `init` / `multi` / `baseline` / `weekly` / `batch` / `gui` subcommands with exit codes `0` / `1` / `2`, multi-party reconciliation (including same-position block comparison) / baseline comparison / weekly reports / batch reconciliation, a multi-mode Tkinter desktop workspace and standalone executables for Windows / Linux / macOS (no Python required, no console window on Windows), 5 standalone examples, 20 reproducible synthetic benchmarks, and a composite GitHub Action (`compare` / `multi` / `baseline` / `weekly` / `batch` + job summary + report artifacts + PR comment; see the [Roadmap](#roadmap)).
+> Install with `pipx install recon-diff` ([PyPI project page](https://pypi.org/project/recon-diff/)); for Parquet / DuckDB / streaming install `pip install "recon-diff[duckdb]"` (with pipx use `pipx inject recon-diff duckdb`); desktop builds: [docs/desktop.md](docs/desktop.md); multi-party / baseline / weekly / data-block workflows: [docs/workflows.en.md](docs/workflows.en.md); plugin development: [docs/plugins.en.md](docs/plugins.en.md); release records: [GitHub Release v0.5.0](https://github.com/emmy470/recon-diff/releases/tag/v0.5.0).
+> **New in v0.5.0**: smart table data-block detection and same-position multi-table comparison (`--left-block` / `--right-block`, `multi --by-block`), batch reconciliation `recon-diff batch`, a custom attribution rule plugin API (`explain.plugins`), a multi-mode desktop app, and a GitHub Action that supports `command`; see [docs/workflows.en.md](docs/workflows.en.md), [docs/plugins.en.md](docs/plugins.en.md), [docs/desktop.md](docs/desktop.md), and [docs/github-action.md](docs/github-action.md).
 
 > Two reports differ by 160k, and most of the time the system is not broken — the definitions are.
 > `recon-diff` reads two CSV / Excel exports, aligns rows by key, and checks candidate explanations such as time windows, filter conditions, duplicate keys, currency, and rounding. In 30 seconds you get a report of where the 160k went and why.
@@ -249,7 +249,7 @@ permissions:
 steps:
   - uses: actions/checkout@v4
   - id: recon
-    uses: emmy470/recon-diff@v0.4.0
+    uses: emmy470/recon-diff@v0.5.0
     with:
       left: exports/bi_orders.csv
       right: exports/ads_orders.csv
@@ -336,12 +336,13 @@ Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation rati
 - [x] D23 Automated weekly reports: `recon-diff weekly` aggregates multiple `diff-result.json` snapshots into a per-snapshot overview, adjacent-period new / resolved / persistent changes, latest new items, recurring keys, and attribution rule totals (`weekly-report.md` / `weekly-report.html` / `weekly-result.json`)
 - [x] Version `0.4.0`, tag `v0.4.0`, PyPI, and GitHub Release, with all three desktop builds and `SHA256SUMS.txt` attached (D24)
 
-**v0.5.0 (in development)**
+**v0.5.0 (released)**
 
 - [x] D25 Smart table data-block detection and same-position multi-table comparison: skip title rows and leading blank rows / columns, record absolute block coordinates; `compare --left-block/--right-block`, config `left.block/right.block`, `multi --block/--by-block/--block-key/--block-value`, and unmatched-block reporting
 - [x] D26 Batch reconciliation `recon-diff batch`: YAML-defined `compare` / `multi` tasks, continue and summarize failures by default, `--fail-fast` skips the rest, writes `batch-report.md` / `batch-report.html` / `batch-result.json`
 - [x] D27 Custom attribution rule plugin API: public `RuleFn` protocol and `recon_diff.rules` entry point; explicit opt-in via `explain.plugins` and selection via `explain.rules`; shared ranking / claiming / `top_k` / ratio / residual semantics; example `examples/plugin-rule` and `docs/plugins.md` / `docs/plugins.en.md`
 - [x] D28 Multi-mode desktop app and GitHub Action: Action `command` supports `multi` / `baseline` / `weekly` / `batch` plus data-block inputs; desktop app adds mode switching, block selectors, same-position multi-party reconciliation, baseline / weekly flows, and three-file exports, with `--self-test` covering the new flows
+- [x] Version `0.5.0`, tag `v0.5.0`, PyPI, and GitHub Release, with all three desktop builds and `SHA256SUMS.txt` attached (D29)
 
 ## License, contribution, and docs
 
@@ -361,7 +362,7 @@ Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation rati
 - Example 5 (custom attribution rule plugin): [examples/plugin-rule/README.md](examples/plugin-rule/README.md) (Simplified Chinese)
 - Synthetic benchmarks: [examples/benchmarks/README.md](examples/benchmarks/README.md) (Simplified Chinese)
 - PyPI: [pypi.org/project/recon-diff](https://pypi.org/project/recon-diff/)
-- GitHub Release: [v0.4.0](https://github.com/emmy470/recon-diff/releases/tag/v0.4.0) (earlier: [v0.3.0](https://github.com/emmy470/recon-diff/releases/tag/v0.3.0), [v0.2.0](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0), [v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0))
+- GitHub Release: [v0.5.0](https://github.com/emmy470/recon-diff/releases/tag/v0.5.0) (earlier: [v0.4.0](https://github.com/emmy470/recon-diff/releases/tag/v0.4.0), [v0.3.0](https://github.com/emmy470/recon-diff/releases/tag/v0.3.0), [v0.2.0](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0), [v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0))
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
 - GitHub Action guide: [docs/github-action.md](docs/github-action.md) (Simplified Chinese)
 - English long-form article (why two reports disagree): [docs/articles/why-reports-disagree.md](docs/articles/why-reports-disagree.md)

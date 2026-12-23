@@ -4,21 +4,21 @@
 
 ## 下载与校验
 
-从 [GitHub Releases](https://github.com/emmy470/recon-diff/releases) 下载对应平台的文件（以下以 `0.4.0` 为例，实际文件名随版本号变化）：
+从 [GitHub Releases](https://github.com/emmy470/recon-diff/releases) 下载对应平台的文件（以下以 `0.5.0` 为例，实际文件名随版本号变化）：
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| Windows 10 / 11 x64 | `recon-diff-0.4.0-windows-x86_64-gui.exe` | 双击打开图形界面，不弹控制台黑框 |
-| Windows 10 / 11 x64（命令行） | `recon-diff-0.4.0-windows-x86_64.exe` | 同一 Release 附带的控制台版，供批处理 / CI 使用 |
-| Linux x64 | `recon-diff-0.4.0-linux-x86_64-gui.tar.gz` | 解压得到可执行文件，需系统提供 Tk 运行库 |
-| macOS Apple Silicon | `recon-diff-0.4.0-macos-arm64-gui.tar.gz` | 解压得到 `recon-diff.app` |
-| macOS Intel | `recon-diff-0.4.0-macos-x86_64-gui.tar.gz` | 解压得到 `recon-diff.app` |
+| Windows 10 / 11 x64 | `recon-diff-0.5.0-windows-x86_64-gui.exe` | 双击打开图形界面，不弹控制台黑框 |
+| Windows 10 / 11 x64（命令行） | `recon-diff-0.5.0-windows-x86_64.exe` | 同一 Release 附带的控制台版，供批处理 / CI 使用 |
+| Linux x64 | `recon-diff-0.5.0-linux-x86_64-gui.tar.gz` | 解压得到可执行文件，需系统提供 Tk 运行库 |
+| macOS Apple Silicon | `recon-diff-0.5.0-macos-arm64-gui.tar.gz` | 解压得到 `recon-diff.app` |
+| macOS Intel | `recon-diff-0.5.0-macos-x86_64-gui.tar.gz` | 解压得到 `recon-diff.app` |
 
 同一 Release 附件还包含 `SHA256SUMS.txt`（汇总所有桌面产物的 SHA-256）。下载后建议校验：
 
 ```powershell
 # Windows PowerShell
-Get-FileHash .\recon-diff-0.4.0-windows-x86_64-gui.exe -Algorithm SHA256
+Get-FileHash .\recon-diff-0.5.0-windows-x86_64-gui.exe -Algorithm SHA256
 ```
 
 ```shell
@@ -31,7 +31,7 @@ shasum -a 256 -c --ignore-missing SHA256SUMS.txt
 
 ## 使用方法
 
-1. 双击 `recon-diff-0.4.0-windows-x86_64-gui.exe`（Windows）或 `recon-diff.app`（macOS）；Linux 解压后在终端执行一次 `./recon-diff-0.4.0-linux-x86_64-gui`（或创建桌面快捷方式）。
+1. 双击 `recon-diff-0.5.0-windows-x86_64-gui.exe`（Windows）或 `recon-diff.app`（macOS）；Linux 解压后在终端执行一次 `./recon-diff-0.5.0-linux-x86_64-gui`（或创建桌面快捷方式）。
 2. 在窗口顶部「对账模式」下拉框选择模式；模式切换后输入区只显示该模式所需字段：
    - **双表对比**（默认）：选择或填写左侧报表、右侧报表、配置文件（可选）、主键列与值列、容差、主键模式与引擎。CSV / TSV / XLSX 直接可选；Parquet 与 `.duckdb` / `.ddb` 也可选，数据库需填写表名或视图名。`左表数据块` / `右表数据块` 留空即可自动识别或沿用配置，也可显式填写 `auto` / `none` / 序号 / A1 坐标（如 `C3`），用于不从第 1 行、第 1 列开始放置数据的表格。
    - **多方对比**：在「参与方输入」填写 `NAME=路径`（多个用 `;` 分隔，或点「添加文件…」逐个添加），设置主键列与可选值列；勾选「按数据块对账（--by-block）」后，可填写数据块列覆盖（如 `F4=sku`、`F4=qty`，多个用 `;` 分隔），按相同坐标的数据块对齐比较；不勾选时可通过「数据块」指定单个参与方的数据块。
@@ -72,7 +72,7 @@ recon-diff gui --left examples/gmv-recon/left.csv --right examples/gmv-recon/rig
 ### Linux
 
 - 仅提供 x86_64 版本，需要系统提供 Tk 8.6 运行库：Debian / Ubuntu 执行 `sudo apt-get install -y libtk8.6`，Fedora / RHEL 执行 `sudo dnf install -y tk`。
-- 无显示环境（服务器 / CI）可用 `xvfb-run -a ./recon-diff-0.4.0-linux-x86_64-gui --self-test` 做冒烟验证。
+- 无显示环境（服务器 / CI）可用 `xvfb-run -a ./recon-diff-0.5.0-linux-x86_64-gui --self-test` 做冒烟验证。
 
 ### 通用
 

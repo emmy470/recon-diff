@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - id: recon
-        uses: emmy470/recon-diff@v0.4.0
+        uses: emmy470/recon-diff@v0.5.0
         with:
           left: exports/bi_orders.csv
           right: exports/ads_orders.csv
@@ -49,7 +49,7 @@ jobs:
 
 ```yaml
       # 多方对账：按同位置数据块对齐
-      - uses: emmy470/recon-diff@v0.4.0
+- uses: emmy470/recon-diff@v0.5.0
         with:
           command: multi
           inputs: |
@@ -62,7 +62,7 @@ jobs:
           fail_on: never
 
       # 基线对比：比较两份 diff-result.json 快照
-      - uses: emmy470/recon-diff@v0.4.0
+- uses: emmy470/recon-diff@v0.5.0
         with:
           command: baseline
           previous: snapshots/previous/diff-result.json
@@ -70,7 +70,7 @@ jobs:
           fail_on: never
 
       # 周报汇总：输入多个 LABEL=PATH，或用 dir 递归扫描快照目录
-      - uses: emmy470/recon-diff@v0.4.0
+- uses: emmy470/recon-diff@v0.5.0
         with:
           command: weekly
           inputs: |
@@ -80,7 +80,7 @@ jobs:
           fail_on: never
 
       # 批量对账：执行 YAML 中的多个 compare / multi 任务
-      - uses: emmy470/recon-diff@v0.4.0
+- uses: emmy470/recon-diff@v0.5.0
         with:
           command: batch
           batch_file: recon-batch.yaml
@@ -119,8 +119,9 @@ jobs:
 
 > v0.2 起：Action 会安装 `[fuzzy,duckdb]`，因此可通过配置使用 Parquet、`.duckdb` / `.ddb`
 > 表 / 视图（`left.table` / `right.table`）与 `engine: stream`；`uses: emmy470/recon-diff@v0.1.0`
-> 仍指向旧版 Action（只安装 `[fuzzy]`），需要新能力请使用 `uses: emmy470/recon-diff@v0.4.0`
-> （或 `@v0.3.0` / `@v0.2.0`，Action 能力相同）。
+> 仍指向旧版 Action（只安装 `[fuzzy]`），需要新能力请使用 `uses: emmy470/recon-diff@v0.5.0`
+> （v0.5.0 起支持 `command` 多命令与数据块输入；`@v0.4.0` / `@v0.3.0` / `@v0.2.0` 仅支持
+> `compare` 四件套与 v0.2 起的读取能力）。
 > Action 目前不单独暴露 `left_table` / `right_table` 或 `--stream` 输入，请在 `config` 中声明。
 > `blocks` / `block_key` / `block_value` 每行一项；`inputs` 也按行拆分，忽略空行。
 

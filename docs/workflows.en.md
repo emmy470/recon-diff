@@ -1,6 +1,6 @@
-# Multi-party reconciliation, baseline comparison, and weekly reports (v0.4)
+# Multi-party reconciliation, baseline comparison, weekly reports, data blocks, and batch reconciliation (v0.4–v0.5)
 
-This page documents the three periodic reconciliation subcommands added in `recon-diff` v0.4: `multi` (A/B/C cross-check), `baseline` (compare two diff results over time), and `weekly` (aggregate multiple snapshots into a weekly report), plus the v0.5 table data-block detection and same-position block comparison. All commands read and write local files only — no network access and no arbitrary SQL. Standard output supports `--format text | md | json`, and `--out DIR` writes the report files.
+This page documents the three periodic reconciliation subcommands added in `recon-diff` v0.4: `multi` (A/B/C cross-check), `baseline` (compare two diff results over time), and `weekly` (aggregate multiple snapshots into a weekly report), plus the v0.5 table data-block detection, same-position block comparison, and batch reconciliation (`batch`). All commands read and write local files only — no network access and no arbitrary SQL. Standard output supports `--format text | md | json`, and `--out DIR` writes the report files.
 
 ## 1. Multi-party reconciliation: `recon-diff multi`
 

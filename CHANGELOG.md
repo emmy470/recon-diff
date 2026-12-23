@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
 ### Added
 
 - D25 智能表格数据块识别与同位置多表对比：新增 `src/recon_diff/io/blocks.py`
@@ -58,6 +60,10 @@
   同位置数据块多方对账、基线对比、周报汇总与三件套导出；`.github/workflows/action-self-test.yml`
   新增 `multi-mode-commands` job 覆盖四种命令；`docs/github-action.md` / `docs/desktop.md` 与
   `tests/test_github_action.py` / `tests/test_gui_model.py` / `tests/test_gui.py` 同步更新。
+- v0.5.0 发布：2026-12-23 通过 PyPI Trusted Publishing 发布 `recon-diff 0.5.0`
+  （`recon_diff-0.5.0-py3-none-any.whl` / `recon_diff-0.5.0.tar.gz`，附 publish attestation），
+  GitHub Release `v0.5.0` 同步上传发行文件、Windows / Linux / macOS 独立可执行程序与
+  `SHA256SUMS.txt`。
 
 ### Changed
 
@@ -66,6 +72,13 @@
   非 `auto` 的块选择不启用流式引擎，显式 `--stream` 会提示改用 `--no-stream`；Parquet / DuckDB 输入
   不接受块序号或坐标。CSV / TSV 自动分隔符改为统计前 50 个非空行的单行最大出现次数，避免前置标题行
   干扰分隔符判断。
+- 版本号升为 `0.5.0`：`pyproject.toml`、`src/recon_diff/__init__.py` 与发布契约测试同步；中英文 README
+  更新为 v0.5.0 已发布（发布徽章 / Release 链接、`batch` 命令与数据块 / 插件文档入口、Action 示例
+  `@v0.5.0`，路线图勾选 v0.5.0 发布）。
+- 同步发布状态文档：`docs/faq.md` / `docs/faq.en.md` 当前版本改为 `0.5.0` 并补充数据块 / 批量对账 /
+  插件入口；`docs/github-action.md` 示例与说明更新为 `v0.5.0`；`docs/desktop.md` 桌面版文件名示例更新为
+  `0.5.0`；`docs/feedback.md`、`docs/operations.md` 更新为 v0.5.0 基线；`.github/SECURITY.md` 支持版本改为
+  `0.5.x`；Issue 表单版本占位与 `publish.yml` / `attach-desktop-release.yml` 示例标签同步为 `0.5.0`。
 
 ## [0.4.0] - 2026-12-21
 
@@ -267,7 +280,8 @@
   Trusted Publishing 发布 `recon-diff 0.1.0`（`recon_diff-0.1.0-py3-none-any.whl` /
   `recon_diff-0.1.0.tar.gz`，附 publish attestation），干净环境 `pipx install recon-diff==0.1.0` 验收通过。
 
-[Unreleased]: https://github.com/emmy470/recon-diff/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/emmy470/recon-diff/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/emmy470/recon-diff/releases/tag/v0.5.0
 [0.4.0]: https://github.com/emmy470/recon-diff/releases/tag/v0.4.0
 [0.3.0]: https://github.com/emmy470/recon-diff/releases/tag/v0.3.0
 [0.2.0]: https://github.com/emmy470/recon-diff/releases/tag/v0.2.0

@@ -1,6 +1,6 @@
 # 常见问题（FAQ）
 
-本页汇总 `recon-diff` 的常见问题（当前正式版 `0.4.0`，包含只读 DuckDB / Parquet 适配、大文件精确流式引擎、多方对账 / 基线对比 / 周报，以及 Windows / Linux / macOS 桌面图形界面与独立可执行程序），覆盖隐私边界、输入格式、归因口径、性能、CI 集成与反馈方式。字段与默认值以 [配置说明](config.md) 为准，桌面版见 [桌面版指南](desktop.md)，多方对账 / 基线对比 / 周报见 [工作流指南](workflows.md)，GitHub Action 细节见 [GitHub Action 指南](github-action.md)，完整背景见长文[两张报表对不上时，先分清“差在哪”和“为什么差”](articles/why-reports-disagree.zh.md)。English version: [FAQ (English)](faq.en.md).
+本页汇总 `recon-diff` 的常见问题（当前正式版 `0.5.0`，包含只读 DuckDB / Parquet 适配、大文件精确流式引擎、多方对账 / 基线对比 / 周报、表格数据块识别、批量对账与自定义归因规则插件，以及 Windows / Linux / macOS 桌面图形界面与独立可执行程序），覆盖隐私边界、输入格式、归因口径、性能、CI 集成与反馈方式。字段与默认值以 [配置说明](config.md) 为准，桌面版见 [桌面版指南](desktop.md)，多方对账 / 基线对比 / 周报 / 数据块见 [工作流指南](workflows.md)，插件开发见 [插件指南](plugins.md)，GitHub Action 细节见 [GitHub Action 指南](github-action.md)，完整背景见长文[两张报表对不上时，先分清“差在哪”和“为什么差”](articles/why-reports-disagree.zh.md)。English version: [FAQ (English)](faq.en.md).
 
 ## 数据会上传到云端吗？隐私边界是什么？
 
@@ -149,7 +149,7 @@ recon-diff --version
 
 请按 [反馈与脱敏指南](feedback.md) 提交；仓库提供 Bug report、Feature request 与 Reconciliation case 三种 Issue 表单（表单字段为英文）。提交前请先阅读本 FAQ 并搜索已有 Issue。
 
-公开 Issue、PR 评论与附件对仓库读者可见，提交前必须移除真实客户名、订单号、手机号、内部库表名、连接串、token、cookie、内部 URL 等敏感信息；最好用最小化的合成数据复现。安全漏洞请使用 GitHub Security Advisory 私密报告，不要公开贴出利用细节。当前版本为 `0.4.0`，请附上 `recon-diff --version`、操作系统与 Python 版本（桌面版请注明 Windows / Linux / macOS 与版本号）、复现命令或界面操作步骤、期望结果、实际结果与退出码。
+公开 Issue、PR 评论与附件对仓库读者可见，提交前必须移除真实客户名、订单号、手机号、内部库表名、连接串、token、cookie、内部 URL 等敏感信息；最好用最小化的合成数据复现。安全漏洞请使用 GitHub Security Advisory 私密报告，不要公开贴出利用细节。当前版本为 `0.5.0`，请附上 `recon-diff --version`、操作系统与 Python 版本（桌面版请注明 Windows / Linux / macOS 与版本号）、复现命令或界面操作步骤、期望结果、实际结果与退出码。
 
 ```shell
 recon-diff --version
