@@ -119,7 +119,7 @@ v0.2 起 `compare` 还支持 `--stream` / `--no-stream`（覆盖配置 `engine`�
 
 v0.4 新增 `multi`、`baseline` 与 `weekly`：`multi` 用 `--input NAME=PATH` 传入 2 方及以上报表，按统一主键输出两两差异矩阵与「完全一致 / 部分缺失 / 值冲突」问题清单；`baseline` 用 `--previous` / `--current` 比较两份 `diff-result.json`，按稳定差异身份输出新增 / 已解决 / 持续差异与规则贡献变化（退出码 0 = 无新增差异、1 = 有新增差异）；`weekly` 用 `--input LABEL=PATH`（可重复）或 `--dir DIR` 汇总 2 份及以上 `diff-result.json` 快照，按相邻期输出新增 / 已解决 / 持续变化、最新一期新增明细、高频差异主键与归因规则累计（退出码 0 = 期间无新增差异、1 = 期间存在新增差异）。`--out DIR` 分别写出 `multi-report.*` / `multi-result.json`、`baseline-report.*` / `baseline-result.json` 与 `weekly-report.*` / `weekly-result.json`。完整用法、口径与退出码见 [docs/workflows.md](docs/workflows.md)。
 
-v0.5 新增表格数据块智能识别：XLSX / CSV / TSV 默认自动跳过前置空行、空列与标题 / 说明行，定位首个数据块并记录绝对坐标（如 `B4`）；`compare` 用 `--left-block` / `--right-block`（或 `left.block` / `right.block`）选择 `auto` / `none` / 序号 / A1 坐标；`multi --by-block` 按相同坐标对齐各参与方的数据块，用 `--block-key F4=sku` / `--block-value F4=qty` 按块覆盖列，未对齐块单独列出。示例见 [examples/blocks-recon](examples/blocks-recon/README.md)。同版本新增 `recon-diff batch`：用一份 YAML 定义多个 `compare` / `multi` 任务，逐任务执行并输出 `batch-report.md` / `batch-report.html` / `batch-result.json`，默认继续执行并汇总失败项，`--fail-fast` 时跳过剩余任务。
+v0.5 新增表格数据块智能识别：XLSX / CSV / TSV 默认自动跳过前置空行、空列与标题 / 说明行，定位首个数据块并记录绝对坐标（如 `B4`）；`compare` 用 `--left-block` / `--right-block`（或 `left.block` / `right.block`）选择 `auto` / `none` / 序号 / A1 坐标；`multi --by-block` 按相同坐标对齐各参与方的数据块，用 `--block-key F4=sku` / `--block-value F4=qty` 按块覆盖列，未对齐块单独列出。示例见 [examples/blocks-recon](examples/blocks-recon/README.md)。同版本新增 `recon-diff batch`：用一份 YAML 定义多个 `compare` / `multi` 任务，逐任务执行并输出 `batch-report.md` / `batch-report.html` / `batch-result.json`，默认继续执行并汇总失败项，`--fail-fast` 时跳过剩余任务。同版本新增自定义归因规则插件 API：第三方包通过 `recon_diff.rules` entry point 暴露规则，配置中用 `explain.plugins` 显式启用并在 `explain.rules` 中选用，与内置规则共用排序、认领去重、`top_k`、解释率与残差口径，默认不加载任何第三方插件；协议、示例与开发步骤见 [docs/plugins.md](docs/plugins.md)。
 
 ## 归因规则
 
@@ -340,6 +340,7 @@ steps:
 
 - [x] D25 智能表格数据块识别与同位置多表对比：自动跳过标题行与前置空 / 空列，记录数据块绝对坐标；`compare --left-block/--right-block`、配置 `left.block/right.block`、`multi --block/--by-block/--block-key/--block-value` 与未对齐块报告
 - [x] D26 批量对账 `recon-diff batch`：YAML 定义多个 `compare` / `multi` 任务，默认继续执行并汇总失败项，`--fail-fast` 跳过剩余任务，写出 `batch-report.md` / `batch-report.html` / `batch-result.json`
+- [x] D27 自定义归因规则插件 API：公开 `RuleFn` 协议与 `recon_diff.rules` entry point；`explain.plugins` 显式启用、`explain.rules` 选用；与内置规则共用排序 / 认领 / `top_k` / 解释率 / 残差；示例 `examples/plugin-rule` 与 `docs/plugins.md` / `docs/plugins.en.md`
 
 ## 许可、贡献与文档
 
@@ -351,10 +352,12 @@ steps:
 - 配置说明：[docs/config.md](docs/config.md)
 - 桌面版指南（Windows / Linux / macOS 独立程序）：[docs/desktop.md](docs/desktop.md)
 - 工作流指南（多方对账 / 基线对比 / 周报 / 数据块）：[docs/workflows.md](docs/workflows.md)（[English](docs/workflows.en.md)）
+- 插件开发（自定义归因规则）：[docs/plugins.md](docs/plugins.md)（[English](docs/plugins.en.md)）
 - 示例一（GMV / 过滤 + 币种）：[examples/gmv-recon/README.md](examples/gmv-recon/README.md)
 - 示例二（订单 / 列名映射 + 粒度）：[examples/orders-recon/README.md](examples/orders-recon/README.md)
 - 示例三（表格数据块 / 同位置多块）：[examples/blocks-recon/README.md](examples/blocks-recon/README.md)
 - 示例四（批量对账）：[examples/batch-recon/README.md](examples/batch-recon/README.md)
+- 示例五（自定义归因规则插件）：[examples/plugin-rule/README.md](examples/plugin-rule/README.md)
 - 合成对账基准：[examples/benchmarks/README.md](examples/benchmarks/README.md)
 - PyPI：[pypi.org/project/recon-diff](https://pypi.org/project/recon-diff/)
 - GitHub Release：[v0.4.0](https://github.com/emmy470/recon-diff/releases/tag/v0.4.0)（历史版本：[v0.3.0](https://github.com/emmy470/recon-diff/releases/tag/v0.3.0)、[v0.2.0](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0)、[v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0)）

@@ -6,6 +6,7 @@ from dataclasses import replace
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
+from recon_diff.errors import RulePluginError
 from recon_diff.explain.rules import get_rule
 from recon_diff.explain.rules.common import sum_abs, sum_signed, to_float
 from recon_diff.models import (
@@ -58,6 +59,8 @@ def _restrict(
 
 def explain_diff(result: DiffResult, context: ExplainContext) -> AttributionResult:
     """对一份 DiffResult 运行已配置的归因规则，返回候选归因、解释率与未解释残差。"""
+    from recon_diff.rules import load_rule_plugins
+
     items = result.diff_items()
     if not items:
         return _empty_result()
@@ -70,12 +73,24 @@ def explain_diff(result: DiffResult, context: ExplainContext) -> AttributionResu
 
     candidates: list[Explanation] = []
     notes: list[dict[str, str]] = []
+    plugin_rules = load_rule_plugins(settings.plugins) if settings.plugins else {}
     for rule_name in settings.rules:
-        rule_fn = get_rule(rule_name)
+        builtin_rule = get_rule(rule_name)
+        rule_fn = builtin_rule if builtin_rule is not None else plugin_rules.get(rule_name)
         if rule_fn is None:
             notes.append({"rule": rule_name, "note": "规则尚未实现或未知，已跳过"})
             continue
-        produced = rule_fn(items, context)
+        if builtin_rule is None:
+            try:
+                produced = rule_fn(items, context)
+            except Exception as exc:  # noqa: BLE001 - 第三方插件运行时异常转为用户可读错误
+                raise RulePluginError(f"归因规则插件 {rule_name} 执行失败: {exc}") from exc
+            if not isinstance(produced, list) or not all(
+                isinstance(explanation, Explanation) for explanation in produced
+            ):
+                raise RulePluginError(f"归因规则插件 {rule_name} 返回值必须是 Explanation 列表")
+        else:
+            produced = rule_fn(items, context)
         if produced:
             candidates.extend(produced)
         else:

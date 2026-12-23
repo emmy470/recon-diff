@@ -347,6 +347,7 @@ class ExplainSettings:
     """归因引擎参数（可由配置 [explain] 段或 diff-result.json 快照提供）。"""
 
     rules: list[str] = field(default_factory=lambda: list(DEFAULT_RULES))
+    plugins: list[str] = field(default_factory=list)
     top_k: int = 10
     cutoff: str | None = None
     exchange_rates: dict[str, float] = field(default_factory=dict)
@@ -358,6 +359,7 @@ class ExplainSettings:
     def to_dict(self) -> dict[str, Any]:
         return {
             "rules": list(self.rules),
+            "plugins": list(self.plugins),
             "top_k": self.top_k,
             "cutoff": self.cutoff,
             "exchange_rates": dict(self.exchange_rates),
@@ -373,6 +375,7 @@ class ExplainSettings:
         rates = payload.get("exchange_rates") or {}
         return cls(
             rules=[str(rule) for rule in payload.get("rules", list(DEFAULT_RULES))],
+            plugins=[str(plugin) for plugin in payload.get("plugins", [])],
             top_k=int(payload.get("top_k", 10)),
             cutoff=payload.get("cutoff"),
             exchange_rates={str(key): float(value) for key, value in rates.items()},

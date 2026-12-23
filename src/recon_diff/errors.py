@@ -29,3 +29,7 @@ class InputError(ReconError):
 
 class DiffResultError(ReconError):
     """diff-result.json 读取或解析失败。"""
+
+
+class RulePluginError(ReconError):
+    """自定义归因规则插件加载或执行失败。"""

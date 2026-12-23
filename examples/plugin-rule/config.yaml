@@ -1,0 +1,22 @@
+version: 1
+
+left:
+  name: 左表（按方向记账）
+  file: left.csv
+  value_columns: [amount]
+
+right:
+  name: 右表（按绝对值记账）
+  file: right.csv
+  value_columns: [amount]
+
+key:
+  columns: [order_id]
+  mode: exact
+  normalize: []
+
+explain:
+  plugins:
+    - sign_flip
+  rules:
+    - sign_flip

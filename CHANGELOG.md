@@ -31,6 +31,17 @@
   与 `build_batch_payload` / `write_batch_reports`）；CLI 新增 `recon-diff batch --file/-f FILE
   [--out DIR] [--fail-fast] [--format text|md|json]`；新增合成示例 `examples/batch-recon` 与
   `tests/test_batch.py`；`docs/workflows.md` / `docs/workflows.en.md` 新增第 5 节。
+- D27 自定义归因规则插件 API：新增公开模块 `src/recon_diff/rules.py`
+  （`RULE_ENTRY_POINT_GROUP = "recon_diff.rules"`、`RuleFn` 协议、`discover_rule_entry_points` /
+  `load_rule_plugins`，并公开 `make_explanation` / `sum_abs` / `sum_signed` / `to_float` /
+  `amounts_close` 等构造与校验辅助函数）；`errors.py` 新增 `RulePluginError`；
+  `ExplainSettings` 新增 `plugins` 字段并随 `diff-result.json` 快照读写（旧快照缺省为空列表）；
+  `ExplainConfig` 新增 `plugins` 字段（校验空白 / 重复 / 与内置规则同名），`rules` 可引用已启用插件名；
+  归因引擎仅加载 `explain.plugins` 中显式启用的 entry point、默认不发现第三方插件，插件规则与内置规则
+  共用按解释金额排序、认领去重、`top_k`、解释率与残差口径，插件执行异常或返回类型错误转为
+  `RulePluginError`（CLI 退出码 2）；新增可安装示例 `examples/plugin-rule`（`sign_flip` 正负号录反插件 +
+  合成数据 + 配置）、`docs/plugins.md` / `docs/plugins.en.md` 与 `tests/test_rule_plugins.py`；
+  `docs/config.md` 第 6 节补充 `plugins` 字段，中英文 README 与路线图同步。
 
 ### Changed
 

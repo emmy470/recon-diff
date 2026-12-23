@@ -10,7 +10,7 @@ from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, ValidationInfo, field_validator
 
 from recon_diff.errors import ConfigError
 from recon_diff.io.blocks import parse_block_selector
@@ -167,6 +167,7 @@ class ExplainConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    plugins: list[str] = Field(default_factory=list)
     rules: list[str] = Field(default_factory=lambda: list(DEFAULT_RULES))
     top_k: int = Field(default=10, ge=1, le=100)
     cutoff: str | None = None
@@ -183,13 +184,35 @@ class ExplainConfig(BaseModel):
             return value.strip() or None
         return value
 
+    @field_validator("plugins")
+    @classmethod
+    def _check_plugins(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for item in value:
+            name = item.strip()
+            if not name:
+                raise ValueError("插件名不能为空")
+            if any(character.isspace() for character in name):
+                raise ValueError(f"插件名不能包含空白字符: {item!r}")
+            if name in DEFAULT_RULES:
+                raise ValueError(f"插件名与内置规则冲突: {name}")
+            cleaned.append(name)
+        if len(set(cleaned)) != len(cleaned):
+            raise ValueError("plugins 存在重复项")
+        return cleaned
+
     @field_validator("rules")
     @classmethod
-    def _check_rules(cls, value: list[str]) -> list[str]:
-        unknown = [rule for rule in value if rule not in DEFAULT_RULES]
+    def _check_rules(cls, value: list[str], info: ValidationInfo) -> list[str]:
+        enabled_plugins = list(info.data.get("plugins", []))
+        available = list(DEFAULT_RULES) + [
+            name for name in enabled_plugins if name not in DEFAULT_RULES
+        ]
+        unknown = [rule for rule in value if rule not in available]
         if unknown:
+            plugin_hint = f"；已启用插件: {', '.join(enabled_plugins)}" if enabled_plugins else ""
             raise ValueError(
-                f"未知归因规则: {', '.join(unknown)}（可选: {', '.join(DEFAULT_RULES)}）"
+                f"未知归因规则: {', '.join(unknown)}（可选: {', '.join(available)}）{plugin_hint}"
             )
         if len(set(value)) != len(value):
             raise ValueError("rules 存在重复项")
@@ -224,6 +247,7 @@ class ExplainConfig(BaseModel):
     def to_settings(self) -> ExplainSettings:
         return ExplainSettings(
             rules=list(self.rules),
+            plugins=list(self.plugins),
             top_k=self.top_k,
             cutoff=self.cutoff,
             exchange_rates=dict(self.exchange_rates),
