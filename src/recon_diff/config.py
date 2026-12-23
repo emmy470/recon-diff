@@ -13,6 +13,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from recon_diff.errors import ConfigError
+from recon_diff.io.blocks import parse_block_selector
 from recon_diff.models import DEFAULT_RULES, ExplainContext, ExplainSettings
 
 NormalizeOp = Literal["trim", "width", "case", "number"]
@@ -53,6 +54,7 @@ class SideConfig(BaseModel):
     file: str | None = None
     sheet: str | int | None = None
     table: str | None = None
+    block: str | None = None
     encoding: str | None = None
     delimiter: str | None = None
     time_column: str | None = None
@@ -95,6 +97,16 @@ class SideConfig(BaseModel):
             if len(value) != 1:
                 raise ValueError("delimiter 必须是单个字符，例如 ','、';' 或 '\\t'")
         return value
+
+    @field_validator("block", mode="before")
+    @classmethod
+    def _check_block(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        try:
+            return parse_block_selector(value).canonical
+        except ValueError as exc:
+            raise ValueError(str(exc)) from exc
 
     @field_validator("value_columns")
     @classmethod
@@ -288,6 +300,8 @@ class CompareOptions:
     right_sheet: str | int | None = None
     left_source_table: str | None = None
     right_source_table: str | None = None
+    left_block: str = "auto"
+    right_block: str = "auto"
     left_encoding: str | None = None
     right_encoding: str | None = None
     left_delimiter: str | None = None
@@ -321,6 +335,8 @@ def resolve_compare_options(
     right: Path,
     left_table: str | None = None,
     right_table: str | None = None,
+    left_block: str | None = None,
+    right_block: str | None = None,
     engine: str | None = None,
     key: list[str] | None = None,
     value: list[str] | None = None,
@@ -411,6 +427,21 @@ def resolve_compare_options(
     else:
         right_source_table = right_cfg.table
 
+    def resolve_block(cli_value: str | None, config_value: str | None, option: str) -> str:
+        if cli_value is not None:
+            if not cli_value.strip():
+                raise ConfigError(f"{option} 不能为空")
+            try:
+                return parse_block_selector(cli_value).canonical
+            except ValueError as exc:
+                raise ConfigError(f"{option}: {exc}") from exc
+        if config_value is not None:
+            return config_value
+        return "auto"
+
+    left_block_value = resolve_block(left_block, left_cfg.block, "--left-block")
+    right_block_value = resolve_block(right_block, right_cfg.block, "--right-block")
+
     engine_value: str = config.engine if config else "auto"
     if engine is not None:
         engine_value = engine.strip().lower()
@@ -426,6 +457,8 @@ def resolve_compare_options(
         right_sheet=right_cfg.sheet,
         left_source_table=left_source_table,
         right_source_table=right_source_table,
+        left_block=left_block_value,
+        right_block=right_block_value,
         left_encoding=left_cfg.encoding,
         right_encoding=right_cfg.encoding,
         left_delimiter=left_cfg.delimiter,

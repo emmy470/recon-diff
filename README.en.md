@@ -104,10 +104,10 @@ All three subcommands are wired to the library: `compare` reconciles and attribu
 
 | Command | Purpose | Key options |
 |---|---|---|
-| `recon-diff compare` | Read both reports, align by key, diff and attribute | `--left` `--right` `--config` `--key` `--value` `--left-table` `--right-table` `--stream/--no-stream` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--key-mode exact\|fuzzy` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` `--no-explain` |
+| `recon-diff compare` | Read both reports, align by key, diff and attribute | `--left` `--right` `--config` `--key` `--value` `--left-table` `--right-table` `--left-block` `--right-block` `--stream/--no-stream` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--key-mode exact\|fuzzy` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` `--no-explain` |
 | `recon-diff explain` | Re-run attribution on an existing `diff-result.json` with a different config | `--diff-result FILE` `--config FILE` `--format text\|md\|json` `--out DIR` |
 | `recon-diff init` | Generate a `recon-diff.yaml` config template | `--output FILE` (default `recon-diff.yaml`) `--force` |
-| `recon-diff multi` | Cross-check A/B/C (or more) reports by key: pairwise difference matrix and per-key consistency issues | `--input NAME=PATH` (repeatable) `--key` `--value` `--table NAME=TABLE` `--sheet NAME=SHEET` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` |
+| `recon-diff multi` | Cross-check A/B/C (or more) reports by key: pairwise difference matrix and per-key consistency issues | `--input NAME=PATH` (repeatable) `--key` `--value` `--table NAME=TABLE` `--sheet NAME=SHEET` `--block NAME=VALUE` `--by-block` `--block-key ANCHOR=COLS` `--block-value ANCHOR=COLS` `--abs-tolerance` `--rel-tolerance` `--null-equal` `--trim` `--ignore-case` `--normalize-width` `--format text\|md\|json` `--out DIR` |
 | `recon-diff baseline` | Compare previous / current `diff-result.json` files: new, resolved, and persistent differences plus rule contribution changes | `--previous FILE` `--current FILE` `--format text\|md\|json` `--out DIR` |
 | `recon-diff weekly` | Aggregate multiple `diff-result.json` snapshots into a weekly report: per-snapshot overview, adjacent-period changes, latest new items, recurring items, and rule totals | `--input LABEL=PATH` (repeatable) `--dir DIR` `--format text\|md\|json` `--out DIR` |
 | `recon-diff gui` | Open the desktop window (Tkinter single-window workspace) | `--left` `--right` `--config` `--check-runtime` `--self-test` |
@@ -117,6 +117,8 @@ All three subcommands are wired to the library: `compare` reconciles and attribu
 Since v0.2, `compare` also supports `--stream` / `--no-stream` (overriding `engine`) and `--left-table` / `--right-table` (selecting a table or view in `.duckdb` / `.ddb`). With `engine: auto`, exact keys, streamable formats on both sides, a combined file size of at least 32 MiB, and an importable `duckdb` select streaming automatically; otherwise the in-memory engine is used. Streaming supports exact keys only, so use the in-memory engine for fuzzy keys and XLSX.
 
 v0.4 adds `multi`, `baseline`, and `weekly`: `multi` accepts two or more reports via `--input NAME=PATH` and produces a pairwise difference matrix plus an "agree / missing / conflict" issue list; `baseline` compares two `diff-result.json` snapshots via `--previous` / `--current` using stable item identities and reports new / resolved / persistent differences plus rule contribution changes (exit 0 = no new differences, 1 = new differences); `weekly` aggregates two or more `diff-result.json` snapshots via repeatable `--input LABEL=PATH` or `--dir DIR`, reporting adjacent-period new / resolved / persistent changes, latest new items, recurring keys, and attribution rule totals (exit 0 = no new differences during the period, 1 = new differences appeared during the period). `--out DIR` writes `multi-report.*` / `multi-result.json`, `baseline-report.*` / `baseline-result.json`, or `weekly-report.*` / `weekly-result.json`. See [docs/workflows.en.md](docs/workflows.en.md) for usage, definitions, and exit codes.
+
+v0.5 adds smart table data-block detection: XLSX / CSV / TSV inputs automatically skip leading blank rows / columns and title or note rows, locate the first data block, and record its absolute coordinates (for example `B4`). `compare` selects blocks with `--left-block` / `--right-block` (or `left.block` / `right.block`): `auto` / `none` / an index / an A1 coordinate. `multi --by-block` aligns blocks across parties by identical coordinates, `--block-key F4=sku` / `--block-value F4=qty` override columns per block, and unmatched blocks are reported separately. See [examples/blocks-recon](examples/blocks-recon/README.md) (Simplified Chinese).
 
 ## Attribution rules
 
@@ -220,7 +222,8 @@ All four artifacts share one `ReportView`, so the summary, metrics, attribution 
 
 - [examples/gmv-recon](examples/gmv-recon/README.md): GMV reconciliation demonstrating mixed `filter_membership` (refund rows filtered out) and `currency` (USD / CNY conversion) attribution; 4 removed rows, 2 changed rows, net difference `-4830.00`, residual `0.00`.
 - [examples/orders-recon](examples/orders-recon/README.md): order summary versus line-item detail, demonstrating different value column names (`order_amount` vs `line_amount`) and one-to-many `grain` attribution; net difference `0.00`, absolute difference `3200.00`.
-- Both examples use fully synthetic virtual orders with no real company data; run the `recon-diff compare` command in each README to reproduce the four report artifacts.
+- [examples/blocks-recon](examples/blocks-recon/README.md): non-A1 table blocks (title row, leading blank columns, two blocks side by side) demonstrating automatic detection, `--left-block` / `--right-block` coordinate selection, and `multi --by-block` same-position comparison.
+- All examples use fully synthetic virtual orders with no real company data; run the `recon-diff` command in each README to reproduce the reports.
 
 ## Synthetic benchmarks
 
@@ -331,6 +334,10 @@ Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation rati
 - [x] D23 Automated weekly reports: `recon-diff weekly` aggregates multiple `diff-result.json` snapshots into a per-snapshot overview, adjacent-period new / resolved / persistent changes, latest new items, recurring keys, and attribution rule totals (`weekly-report.md` / `weekly-report.html` / `weekly-result.json`)
 - [x] Version `0.4.0`, tag `v0.4.0`, PyPI, and GitHub Release, with all three desktop builds and `SHA256SUMS.txt` attached (D24)
 
+**v0.5.0 (in development)**
+
+- [x] D25 Smart table data-block detection and same-position multi-table comparison: skip title rows and leading blank rows / columns, record absolute block coordinates; `compare --left-block/--right-block`, config `left.block/right.block`, `multi --block/--by-block/--block-key/--block-value`, and unmatched-block reporting
+
 ## License, contribution, and docs
 
 - License: [Apache-2.0](LICENSE)
@@ -340,9 +347,10 @@ Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation rati
 - Post-release operations handbook (maintainers): [docs/operations.md](docs/operations.md) (Simplified Chinese)
 - Configuration reference: [docs/config.md](docs/config.md) (Simplified Chinese)
 - Desktop guide (Windows / Linux / macOS standalone builds): [docs/desktop.md](docs/desktop.md) (Simplified Chinese)
-- v0.4 workflow guide (multi-party / baseline / weekly): [docs/workflows.en.md](docs/workflows.en.md) (English; [Chinese](docs/workflows.md))
+- Workflow guide (multi-party / baseline / weekly / data blocks): [docs/workflows.en.md](docs/workflows.en.md) (English; [Chinese](docs/workflows.md))
 - Example 1 (GMV / filter + currency): [examples/gmv-recon/README.md](examples/gmv-recon/README.md) (Simplified Chinese)
 - Example 2 (orders / column mapping + grain): [examples/orders-recon/README.md](examples/orders-recon/README.md) (Simplified Chinese)
+- Example 3 (table blocks / same-position multi-block): [examples/blocks-recon/README.md](examples/blocks-recon/README.md) (Simplified Chinese)
 - Synthetic benchmarks: [examples/benchmarks/README.md](examples/benchmarks/README.md) (Simplified Chinese)
 - PyPI: [pypi.org/project/recon-diff](https://pypi.org/project/recon-diff/)
 - GitHub Release: [v0.4.0](https://github.com/emmy470/recon-diff/releases/tag/v0.4.0) (earlier: [v0.3.0](https://github.com/emmy470/recon-diff/releases/tag/v0.3.0), [v0.2.0](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0), [v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0))

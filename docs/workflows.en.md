@@ -1,6 +1,6 @@
 # Multi-party reconciliation, baseline comparison, and weekly reports (v0.4)
 
-This page documents the three periodic reconciliation subcommands added in `recon-diff` v0.4: `multi` (A/B/C cross-check), `baseline` (compare two diff results over time), and `weekly` (aggregate multiple snapshots into a weekly report). All three read and write local files only — no network access and no arbitrary SQL. Standard output supports `--format text | md | json`, and `--out DIR` writes the report files.
+This page documents the three periodic reconciliation subcommands added in `recon-diff` v0.4: `multi` (A/B/C cross-check), `baseline` (compare two diff results over time), and `weekly` (aggregate multiple snapshots into a weekly report), plus the v0.5 table data-block detection and same-position block comparison. All commands read and write local files only — no network access and no arbitrary SQL. Standard output supports `--format text | md | json`, and `--out DIR` writes the report files.
 
 ## 1. Multi-party reconciliation: `recon-diff multi`
 
@@ -104,3 +104,52 @@ recon-diff weekly --dir exports/weekly --out out/weekly
 - Standard output: `--format text` prints the summary, overview, snapshot overview, adjacent-period changes, latest new differences (up to 10 by default), recurring items (up to 10 by default), and attribution rule totals; `md` / `json` print Markdown and the same payload as `weekly-result.json`.
 - `--out DIR` writes `weekly-report.md`, `weekly-report.html` (single file, inline styles, zero external references), and `weekly-result.json` (`schema_version: 1`, `weekly_result`). In Markdown / HTML, latest new differences and recurring items show up to the first 20 rows; the full list is in `weekly-result.json`.
 - Exit codes: `0` = no adjacent period has new differences (persistent and resolved differences are allowed); `1` = at least one adjacent period has new differences; `2` = argument, input, or compatibility error. The weekly gate asks whether new differences appeared during the whole period, so it still returns `1` when an earlier adjacent period had new differences even if the last period has none.
+
+## 4. Table data blocks and same-position multi-table comparison (v0.5)
+
+Real-world reports do not always start at row 1, column 1: there may be title or note rows above the data, leading blank columns on the left, or several data blocks stacked vertically or placed side by side in one worksheet. Since v0.5, `compare` and `multi` automatically detect data blocks when reading XLSX / CSV / TSV, accept an explicit block selector, and `multi --by-block` can compare **same-position blocks** across parties.
+
+### 4.1 Detection rules
+
+- Contiguous non-empty regions separated by whole blank rows or whole blank columns are treated as separate data blocks; a single-cell title or note region is not a data block.
+- Title / note rows at the top of a block that do not span the table width are skipped, and the first row within the top 8 non-empty rows whose span is ≥ 90% of the widest row becomes the header.
+- Block coordinates are 1-based absolute Excel coordinates: `anchor` is the header row + start column (for example `B4`), and metadata also records `start_row` / `start_column` / `end_row` / `end_column`, `index`, and `count`.
+- Blocks with data rows are preferred; header-only blocks participate only when the entire sheet has no data rows. Empty, placeholder, and duplicate column names still raise `InputError` listing the available block anchors.
+
+The `block` selector accepts `auto` (default, first block with data rows), `none` (disable detection, legacy row-1 header starting at A1), a positive integer index (ordered by header row then start column), or an A1 coordinate (for example `F4`, which must exactly match a block's header row and start column).
+
+### 4.2 `compare`: choose left and right blocks separately
+
+```powershell
+recon-diff compare `
+  --left examples/blocks-recon/left.xlsx `
+  --right examples/blocks-recon/right.xlsx `
+  --left-block F4 --right-block F4 `
+  --key sku --value qty `
+  --out out/blocks
+```
+
+- Use `--left-block` / `--right-block` on the command line or `left.block` / `right.block` in the config file; CLI options win. Values are the same `auto` / `none` / index / A1 coordinate.
+- With the default `auto`, title rows and leading blank columns are skipped and the first data block is read; legacy files that start at A1 with a header on row 1 produce identical results.
+- Index or coordinate selection uses the in-memory engine: a non-`auto` block selector disables automatic streaming, and explicit `--stream` fails with exit code `2` and suggests `--no-stream`. Parquet / DuckDB inputs do not accept a block index or coordinate.
+
+### 4.3 `multi`: cross-check same-position blocks
+
+```powershell
+recon-diff multi `
+  --input "BI=examples/blocks-recon/left.xlsx" `
+  --input "DW=examples/blocks-recon/right.xlsx" `
+  --key id `
+  --by-block `
+  --block-key F4=sku `
+  --block-value F4=qty `
+  --out out/blocks-multi
+```
+
+- `--block NAME=VALUE` selects one block for one party (`auto` / `none` / index / A1 coordinate); it cannot be combined with `--by-block`.
+- `--by-block` detects every data block in every party and pairs them by the **exact same absolute header row and start column**; only same-position blocks present in all parties are compared.
+- Blocks at different positions are never paired even when their headers and columns look identical. A block that exists in only some parties is reported under "unmatched blocks" (present and missing parties), makes the overall result differ (exit code `1`), and when no position is shared by all parties the command exits with code `2` listing each party's block anchors.
+- All blocks share the global `--key` / `--value` by default. When blocks have different schemas, override columns per block with `--block-key ANCHOR=COL1,COL2` and `--block-value ANCHOR=COL1,COL2` (ANCHOR must be an A1 coordinate such as `F4=sku`); other blocks keep the global columns. A missing key column in a block fails with exit code `2` naming that block anchor.
+- Reports and `multi-result.json` add `mode: "by_block"`, `blocks[]` (an independent `MultiResult` per same-position block), and `unmatched_blocks[]`. Exit codes are unchanged: `0` = all agree with no unmatched blocks, `1` = missing keys / conflicts / unmatched blocks exist, `2` = argument or input error.
+
+Definition note: same-position alignment uses absolute coordinates and does not shift blocks when one party has different leading blank rows or columns. If two exports are offset as a whole, select the intended blocks explicitly with `--left-block` / `--right-block` (or `--block` per party). See [examples/blocks-recon/README.md](../examples/blocks-recon/README.md) (Simplified Chinese) for a reproducible example and [config.md](config.md) section 3.3 for selector and metadata details.
