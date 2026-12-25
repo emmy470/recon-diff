@@ -11,9 +11,9 @@ from typing import Any, Literal
 from recon_diff.align import KeySpec, build_keys, display_key, is_null, parse_decimal
 from recon_diff.compare import ToleranceSpec, compare_values, diff_tables
 from recon_diff.config import resolve_compare_options
-from recon_diff.errors import ConfigError
+from recon_diff.errors import ConfigError, InputError
 from recon_diff.io.blocks import parse_block_selector
-from recon_diff.io.readers import LoadedTable, read_table, read_table_blocks
+from recon_diff.io.readers import LoadedTable, read_table, read_table_blocks_with_errors
 
 IssueStatus = Literal["missing", "conflict"]
 
@@ -784,19 +784,30 @@ def run_multi_blocks(
 
     party_tables: list[list[LoadedTable]] = []
     position_maps: list[dict[tuple[int, int], LoadedTable]] = []
+    invalid_messages: list[str] = []
     for item in items:
-        tables = read_table_blocks(
+        loaded = read_table_blocks_with_errors(
             item.path,
             table=item.table,
             sheet=item.sheet,
         )
-        if not tables:
+        blocking = [
+            invalid for invalid in loaded.invalid_blocks if invalid.has_data or not loaded.tables
+        ]
+        for invalid in blocking:
+            sheet_part = f"工作表 '{loaded.sheet}'" if loaded.sheet else "当前输入"
+            invalid_messages.append(
+                f"参与方 {item.name}（{sheet_part}）数据块 {invalid.anchor}：{invalid.reason}"
+            )
+        if not loaded.tables and not blocking:
             raise ConfigError(f"{item.name} 未识别到表格数据块")
         mapping: dict[tuple[int, int], LoadedTable] = {}
-        for table in tables:
+        for table in loaded.tables:
             mapping[_block_position(table)] = table
-        party_tables.append(tables)
+        party_tables.append(loaded.tables)
         position_maps.append(mapping)
+    if invalid_messages:
+        raise InputError("数据块表头无效，无法按同位置对账：" + "；".join(invalid_messages))
 
     available_anchors = {table.block_anchor or "A1" for tables in party_tables for table in tables}
     key_overrides = {

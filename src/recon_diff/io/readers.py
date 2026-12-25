@@ -24,6 +24,7 @@ from openpyxl.utils.exceptions import InvalidFileException
 from recon_diff.errors import InputError
 from recon_diff.io.blocks import (
     BlockSelector,
+    InvalidBlock,
     TableBlock,
     blocks_with_metadata,
     cell_text,
@@ -108,6 +109,15 @@ class LoadedTable:
                 }
             ),
         }
+
+
+@dataclass
+class BlockReadResult:
+    """按数据块读取的结果：有效块与无法解析表头的含数据区域。"""
+
+    tables: list[LoadedTable]
+    invalid_blocks: list[InvalidBlock] = field(default_factory=list)
+    sheet: str | None = None
 
 
 def detect_encoding(raw: bytes) -> tuple[str, bool]:
@@ -477,7 +487,7 @@ def _legacy_excel_table(
 
 def _select_effective_block(
     blocks: list[TableBlock],
-    errors: list[InputError],
+    errors: list[InvalidBlock],
     selector: BlockSelector,
     *,
     path: Path,
@@ -521,13 +531,11 @@ def _read_excel_table(
     )
 
 
-def _read_excel_blocks(path: Path, *, sheet: str | int | None) -> list[LoadedTable]:
+def _read_excel_blocks_with_errors(path: Path, *, sheet: str | int | None) -> BlockReadResult:
     sheet_name, sheet_names, grid = _read_excel_grid(path, sheet=sheet)
-    blocks, errors = extract_table_blocks(grid, path=str(path))
+    blocks, invalid_blocks = extract_table_blocks(grid, path=str(path))
     entries = blocks_with_metadata(blocks)
-    if not entries:
-        if errors:
-            raise errors[0]
+    if not entries and not invalid_blocks:
         raise InputError(
             f"工作表 '{sheet_name}' 未识别到表格数据块（仅有空单元格、标题或说明行）",
             path=str(path),
@@ -544,7 +552,7 @@ def _read_excel_blocks(path: Path, *, sheet: str | int | None) -> list[LoadedTab
                 count=count,
             )
         )
-    return tables
+    return BlockReadResult(tables=tables, invalid_blocks=invalid_blocks, sheet=sheet_name)
 
 
 def _read_duckdb_table(path: Path, *, table: str | None) -> LoadedTable:
@@ -618,6 +626,32 @@ def read_table(
     )
 
 
+def read_table_blocks_with_errors(
+    path: str | Path,
+    *,
+    sheet: str | int | None = None,
+    encoding: str | None = None,
+    delimiter: str | None = None,
+    table: str | None = None,
+) -> BlockReadResult:
+    """读取全部有效数据块，并保留含数据但表头无效区域的诊断信息。"""
+    file_path, suffix = _validate_source_path(path, table)
+    if suffix == ".xlsx":
+        return _read_excel_blocks_with_errors(file_path, sheet=sheet)
+    if suffix in PARQUET_SUFFIXES or suffix in DUCKDB_SUFFIXES:
+        return BlockReadResult(tables=[_read_duckdb_table(file_path, table=table)])
+    return BlockReadResult(
+        tables=[
+            _read_csv_table(
+                file_path,
+                encoding=encoding,
+                delimiter=delimiter,
+                block_selector=BlockSelector(mode="auto", raw="auto"),
+            )
+        ]
+    )
+
+
 def read_table_blocks(
     path: str | Path,
     *,
@@ -627,16 +661,13 @@ def read_table_blocks(
     table: str | None = None,
 ) -> list[LoadedTable]:
     """读取文件中的全部有效数据块（按从上到下、从左到右排序）。"""
-    file_path, suffix = _validate_source_path(path, table)
-    if suffix == ".xlsx":
-        return _read_excel_blocks(file_path, sheet=sheet)
-    if suffix in PARQUET_SUFFIXES or suffix in DUCKDB_SUFFIXES:
-        return [_read_duckdb_table(file_path, table=table)]
-    return [
-        _read_csv_table(
-            file_path,
-            encoding=encoding,
-            delimiter=delimiter,
-            block_selector=BlockSelector(mode="auto", raw="auto"),
-        )
-    ]
+    result = read_table_blocks_with_errors(
+        path,
+        sheet=sheet,
+        encoding=encoding,
+        delimiter=delimiter,
+        table=table,
+    )
+    if not result.tables and result.invalid_blocks:
+        raise result.invalid_blocks[0].error
+    return result.tables

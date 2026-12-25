@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from openpyxl import Workbook
 
 try:
     import tkinter as tk
@@ -27,6 +28,26 @@ GMV = ROOT / "examples" / "gmv-recon"
 GMV_LEFT = str(GMV / "left.csv")
 GMV_RIGHT = str(GMV / "right.csv")
 GMV_CONFIG = str(GMV / "config.yaml")
+
+
+def _d30_invalid_xlsx(path: Path, *, amount: int) -> Path:
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "日报"
+    cells = {
+        (4, 2): "id",
+        (4, 3): "amount",
+        (5, 2): "K1",
+        (5, 3): 100,
+        (4, 6): "id",
+        (4, 7): "id",
+        (5, 6): "K2",
+        (5, 7): amount,
+    }
+    for (row, column), value in cells.items():
+        sheet.cell(row=row, column=column, value=value)
+    workbook.save(path)
+    return path
 
 
 @contextlib.contextmanager
@@ -661,6 +682,34 @@ class TestMultiModeGui:
             app.open_report()
             assert dialogs.opened[-1].endswith("multi-report.html")
             assert dialogs.errors == []
+
+    def test_multi_by_block_invalid_header_shows_located_error(
+        self, dialogs: _Dialogs, tmp_path: Path
+    ) -> None:
+        left = _d30_invalid_xlsx(tmp_path / "left.xlsx", amount=10)
+        right = _d30_invalid_xlsx(tmp_path / "right.xlsx", amount=20)
+        with _window() as root:
+            app = gui.ReconDiffApp(root)
+            app.set_mode("multi")
+            app.multi_inputs_var.set(f"A={left};B={right}")
+            app.multi_key_var.set("id")
+            app.multi_value_var.set("amount")
+            app.multi_by_block_var.set(True)
+            app.run_multi()
+            _wait_until(root, lambda: not app._busy and bool(dialogs.errors))
+            assert app.controller.has_result is False
+            assert app.status_var.get().startswith("多方对账失败：")
+            assert dialogs.errors[-1][0] == "多方对账失败"
+            message = dialogs.errors[-1][1]
+            for fragment in (
+                "参与方 A",
+                "参与方 B",
+                "工作表 '日报'",
+                "数据块 F4",
+                "列名重复: id",
+            ):
+                assert fragment in message
+            assert str(app.export_button["state"]) == "disabled"
 
     def test_compare_block_options_and_title_restore(self, dialogs: _Dialogs) -> None:
         blocks = ROOT / "examples" / "blocks-recon"

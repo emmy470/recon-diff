@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 import yaml
+from openpyxl import Workbook
 from scripts import github_action as action
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +53,26 @@ def _workflow(name: str) -> dict[str, Any]:
 
 def _triggers(workflow: dict[str, Any]) -> Any:
     return workflow.get("on", workflow.get(True))
+
+
+def _d30_invalid_xlsx(path: Path, *, amount: int) -> Path:
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "日报"
+    cells = {
+        (4, 2): "id",
+        (4, 3): "amount",
+        (5, 2): "K1",
+        (5, 3): 100,
+        (4, 6): "id",
+        (4, 7): "id",
+        (5, 6): "K2",
+        (5, 7): amount,
+    }
+    for (row, column), value in cells.items():
+        sheet.cell(row=row, column=column, value=value)
+    workbook.save(path)
+    return path
 
 
 def test_action_metadata_exposes_composite_contract() -> None:
@@ -1016,3 +1037,28 @@ def test_run_action_real_cli_multi_baseline_weekly_and_batch(tmp_path: Path) -> 
         path = batch_out / name
         assert path.is_file() and path.stat().st_size > 0, (name, path)
     assert "GMV" in (batch_out / "batch-report.md").read_text(encoding="utf-8")
+
+
+def test_run_action_multi_by_block_invalid_header_reports_location(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    left = _d30_invalid_xlsx(tmp_path / "left.xlsx", amount=10)
+    right = _d30_invalid_xlsx(tmp_path / "right.xlsx", amount=20)
+    env = _env(
+        tmp_path,
+        RECON_DIFF_COMMAND="multi",
+        RECON_DIFF_INPUTS=f"A={left}\nB={right}",
+        RECON_DIFF_KEY="id",
+        RECON_DIFF_VALUE="amount",
+        RECON_DIFF_BY_BLOCK="true",
+        RECON_DIFF_OUT_DIR="out-d30",
+    )
+    code = action.run_action(env, comment_publisher=lambda report, env: None)
+    assert code == 2
+    report = (tmp_path / "out-d30" / "multi-report.md").read_text(encoding="utf-8")
+    captured = capsys.readouterr()
+    for fragment in ("参与方 A", "参与方 B", "工作表 '日报'", "数据块 F4", "列名重复: id"):
+        assert fragment in report
+        assert fragment in captured.err
+    assert _outputs(tmp_path)["exit_code"] == "2"
+    assert _outputs(tmp_path)["has_differences"] == "false"

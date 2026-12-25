@@ -25,7 +25,12 @@ from recon_diff.io.blocks import (
     normalize_grid,
     parse_block_selector,
 )
-from recon_diff.io.readers import LoadedTable, read_table, read_table_blocks
+from recon_diff.io.readers import (
+    LoadedTable,
+    read_table,
+    read_table_blocks,
+    read_table_blocks_with_errors,
+)
 from recon_diff.io.writers import (
     MULTI_REPORT_FILENAMES,
     build_multi_payload,
@@ -118,6 +123,49 @@ def _multi_block_workbook(
                 }
             )
     return _write_cells(path, cells)
+
+
+def _d30_workbook(
+    path: Path,
+    *,
+    second_amount: int = 10,
+    second_header: tuple[str, ...] = ("id", "amount"),
+    second_row: tuple[Any, ...] | None = None,
+    include_second: bool = True,
+    sheet: str = "日报",
+) -> Path:
+    cells: dict[tuple[int, int], Any] = {
+        (4, 2): "id",
+        (4, 3): "amount",
+        (5, 2): "K1",
+        (5, 3): 100,
+    }
+    if include_second:
+        for offset, value in enumerate(second_header):
+            cells[(4, 6 + offset)] = value
+        row = second_row if second_row is not None else ("K2", second_amount)
+        for offset, value in enumerate(row):
+            cells[(5, 6 + offset)] = value
+    return _write_cells(path, cells, sheet=sheet)
+
+
+def _multi_by_block_cli(left: Path, right: Path) -> CliResult:
+    return _invoke(
+        [
+            "multi",
+            "--input",
+            f"A={left}",
+            "--input",
+            f"B={right}",
+            "--key",
+            "id",
+            "--value",
+            "amount",
+            "--by-block",
+            "--format",
+            "json",
+        ]
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -692,6 +740,218 @@ def test_run_multi_blocks_errors(tmp_path: Path) -> None:
             key_columns=["id"],
             block_key_columns={"Z9": ["id"]},
         )
+
+
+def test_d30_valid_same_position_blocks_detect_conflict(tmp_path: Path) -> None:
+    left = _d30_workbook(tmp_path / "left.xlsx", second_amount=10)
+    right = _d30_workbook(tmp_path / "right.xlsx", second_amount=20)
+    result = _multi_by_block_cli(left, right)
+    assert result.exit_code == 1
+    payload = json.loads(result.stdout)["multi_result"]
+    assert payload["summary"]["matched_blocks"] == 2
+    assert payload["summary"]["unmatched_blocks"] == 0
+    assert [block["anchor"] for block in payload["blocks"]] == ["B4", "F4"]
+    assert payload["summary"]["conflict_keys"] == 1
+
+
+def test_d30_invalid_header_on_either_side_returns_two_with_location(tmp_path: Path) -> None:
+    valid = _d30_workbook(tmp_path / "valid.xlsx", second_amount=20)
+    duplicate = _d30_workbook(tmp_path / "duplicate.xlsx", second_header=("id", "id"))
+
+    left_result = _multi_by_block_cli(duplicate, valid)
+    assert left_result.exit_code == 2
+    assert "参与方 A" in left_result.output
+    assert "工作表 '日报'" in left_result.output
+    assert "F4" in left_result.output
+    assert "列名重复: id" in left_result.output
+    assert "参与方 B" not in left_result.output
+
+    right_result = _multi_by_block_cli(valid, duplicate)
+    assert right_result.exit_code == 2
+    assert "参与方 B" in right_result.output
+    assert "工作表 '日报'" in right_result.output
+    assert "F4" in right_result.output
+    assert "列名重复: id" in right_result.output
+    assert "参与方 A" not in right_result.output
+
+
+def test_d30_both_sides_invalid_report_all_locations(tmp_path: Path) -> None:
+    left = _d30_workbook(tmp_path / "left.xlsx", second_header=("id", "id"))
+    right = _d30_workbook(
+        tmp_path / "right.xlsx",
+        second_header=("id", "", "amount"),
+        second_row=("K2", "x", 20),
+    )
+    result = _multi_by_block_cli(left, right)
+    assert result.exit_code == 2
+    output = result.output
+    assert "参与方 A" in output and "参与方 B" in output
+    assert output.count("工作表 '日报'") == 2
+    assert output.count("数据块 F4") == 2
+    assert "列名重复: id" in output
+    assert "第 2 列的列名为空" in output
+
+
+def test_d30_blank_header_name_returns_two_with_location(tmp_path: Path) -> None:
+    valid = _d30_workbook(tmp_path / "valid.xlsx", second_amount=10)
+    missing = _d30_workbook(
+        tmp_path / "missing.xlsx",
+        second_header=("id", "", "amount"),
+        second_row=("K2", "x", 20),
+    )
+    result = _multi_by_block_cli(valid, missing)
+    assert result.exit_code == 2
+    assert "参与方 B" in result.output
+    assert "工作表 '日报'" in result.output
+    assert "F4" in result.output
+    assert "第 2 列的列名为空" in result.output
+
+
+def test_d30_all_valid_blocks_agree_returns_zero(tmp_path: Path) -> None:
+    left = _d30_workbook(tmp_path / "left.xlsx", second_amount=10)
+    right = _d30_workbook(tmp_path / "right.xlsx", second_amount=10)
+    result = _multi_by_block_cli(left, right)
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)["multi_result"]
+    assert payload["summary"]["matched_blocks"] == 2
+    assert payload["summary"]["unmatched_blocks"] == 0
+    assert payload["summary"]["has_differences"] is False
+
+
+def test_d30_missing_block_with_common_block_returns_one(tmp_path: Path) -> None:
+    left = _d30_workbook(tmp_path / "left.xlsx", second_amount=10)
+    right = _d30_workbook(tmp_path / "right.xlsx", include_second=False)
+    result = _multi_by_block_cli(left, right)
+    assert result.exit_code == 1
+    payload = json.loads(result.stdout)["multi_result"]
+    assert payload["summary"]["matched_blocks"] == 1
+    assert payload["summary"]["unmatched_blocks"] == 1
+    assert [block["anchor"] for block in payload["blocks"]] == ["B4"]
+    unmatched = payload["unmatched_blocks"][0]
+    assert unmatched["anchor"] == "F4"
+    assert unmatched["present_parties"] == ["A"]
+    assert unmatched["missing_parties"] == ["B"]
+
+
+def test_d30_no_common_block_returns_two(tmp_path: Path) -> None:
+    left = _write_cells(
+        tmp_path / "left.xlsx",
+        {(4, 2): "id", (4, 3): "amount", (5, 2): "K1", (5, 3): 100},
+        sheet="日报",
+    )
+    right = _write_cells(
+        tmp_path / "right.xlsx",
+        {(4, 6): "id", (4, 7): "amount", (5, 6): "K2", (5, 7): 20},
+        sheet="日报",
+    )
+    result = _multi_by_block_cli(left, right)
+    assert result.exit_code == 2
+    assert "未找到所有参与方同位置的数据块" in result.output
+
+
+def test_d30_explicit_valid_block_still_reconciles(tmp_path: Path) -> None:
+    left = _d30_workbook(tmp_path / "left.xlsx", second_header=("id", "id"))
+    right = _d30_workbook(tmp_path / "right.xlsx", second_header=("id", "id"))
+    assert _multi_by_block_cli(left, right).exit_code == 2
+
+    result = _invoke(
+        [
+            "multi",
+            "--input",
+            f"A={left}",
+            "--input",
+            f"B={right}",
+            "--block",
+            "A=B4",
+            "--block",
+            "B=B4",
+            "--key",
+            "id",
+            "--value",
+            "amount",
+            "--format",
+            "json",
+        ]
+    )
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)["multi_result"]
+    assert payload["total_keys"] == 1
+    assert payload["agree_keys"] == 1
+    assert read_table(left, block="B4").block_anchor == "B4"
+
+
+def test_d30_invalid_block_metadata_and_header_only_region(tmp_path: Path) -> None:
+    grid = [["", "", ""], ["", "", ""], ["", "id", "id"], ["", "K1", "2"]]
+    blocks, errors = extract_table_blocks(grid, path=str(tmp_path / "grid.xlsx"))
+    assert blocks == []
+    assert len(errors) == 1
+    assert (errors[0].anchor, errors[0].has_data, errors[0].reason) == (
+        "B3",
+        True,
+        "列名重复: id",
+    )
+
+    path = _d30_workbook(
+        tmp_path / "dup.xlsx",
+        second_header=("id", "id"),
+    )
+    detailed = read_table_blocks_with_errors(path)
+    assert detailed.sheet == "日报"
+    assert [table.block_anchor for table in detailed.tables] == ["B4"]
+    assert [(item.anchor, item.has_data, item.reason) for item in detailed.invalid_blocks] == [
+        ("F4", True, "列名重复: id")
+    ]
+    assert [table.block_anchor for table in read_table_blocks(path)] == ["B4"]
+
+    title_only = _write_cells(
+        tmp_path / "title_only.xlsx",
+        {
+            (1, 1): "说明",
+            (1, 2): "说明",
+            (4, 2): "id",
+            (4, 3): "amount",
+            (5, 2): "K1",
+            (5, 3): 100,
+            (4, 6): "id",
+            (4, 7): "amount",
+            (5, 6): "K2",
+            (5, 7): 20,
+        },
+        sheet="日报",
+    )
+    detailed_title = read_table_blocks_with_errors(title_only)
+    assert [table.block_anchor for table in detailed_title.tables] == ["B4", "F4"]
+    assert [(item.anchor, item.has_data) for item in detailed_title.invalid_blocks] == [
+        ("A1", False)
+    ]
+    right = _d30_workbook(tmp_path / "right.xlsx", second_amount=20)
+    result = _multi_by_block_cli(title_only, right)
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)["multi_result"]
+    assert payload["summary"]["matched_blocks"] == 2
+
+
+def test_d30_only_invalid_block_reports_location_in_reader_and_cli(tmp_path: Path) -> None:
+    left = _write_cells(
+        tmp_path / "left.xlsx",
+        {(4, 6): "id", (4, 7): "id", (5, 6): "K2", (5, 7): 10},
+        sheet="日报",
+    )
+    right = _d30_workbook(tmp_path / "right.xlsx", second_amount=20)
+    detailed = read_table_blocks_with_errors(left)
+    assert detailed.tables == []
+    assert [(item.anchor, item.has_data, item.reason) for item in detailed.invalid_blocks] == [
+        ("F4", True, "列名重复: id")
+    ]
+    with pytest.raises(InputError, match="列名重复: id"):
+        read_table_blocks(left)
+
+    result = _multi_by_block_cli(left, right)
+    assert result.exit_code == 2
+    assert "参与方 A" in result.output
+    assert "工作表 '日报'" in result.output
+    assert "F4" in result.output
+    assert "列名重复: id" in result.output
 
 
 def test_multi_blocks_renderers_writers_and_payload(tmp_path: Path) -> None:

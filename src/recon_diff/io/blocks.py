@@ -117,6 +117,29 @@ class TableBlock:
         return not self.frame.empty
 
 
+@dataclass(frozen=True)
+class InvalidBlock:
+    """含数据但无法通过表头校验的候选数据块。"""
+
+    header_row: int
+    start_col: int
+    end_row: int
+    end_col: int
+    has_data: bool
+    error: InputError
+
+    @property
+    def anchor(self) -> str:
+        return f"{get_column_letter(self.start_col)}{self.header_row}"
+
+    @property
+    def reason(self) -> str:
+        return self.error.message
+
+    def __str__(self) -> str:
+        return str(self.error)
+
+
 def cell_text(value: Any) -> str:
     """把原始单元格值统一成字符串；空值（None / NaN / NA）转成空串。"""
     if value is None:
@@ -242,7 +265,7 @@ def _extract_block(
     region: BlockRegion,
     *,
     path: str,
-) -> TableBlock | None:
+) -> TableBlock | InvalidBlock | None:
     rows = list(range(region.min_row, region.max_row + 1))
     extents: list[tuple[int, int]] = []
     for row in rows:
@@ -275,7 +298,18 @@ def _extract_block(
         if any(not _is_blank(grid[row][c]) for c in range(start_col_index, end_col_index + 1))
     ]
     header_values = [grid[header_row_index][c] for c in range(start_col_index, end_col_index + 1)]
-    columns = clean_columns(header_values, Path(path))
+    end_row_index = data_row_indices[-1] if data_row_indices else header_row_index
+    try:
+        columns = clean_columns(header_values, Path(path))
+    except InputError as exc:
+        return InvalidBlock(
+            header_row=header_row_index + 1,
+            start_col=start_col_index + 1,
+            end_row=end_row_index + 1,
+            end_col=end_col_index + 1,
+            has_data=bool(data_row_indices),
+            error=exc,
+        )
     records = [
         [grid[row][c] for c in range(start_col_index, end_col_index + 1)]
         for row in data_row_indices
@@ -284,7 +318,6 @@ def _extract_block(
         frame = pd.DataFrame(records, columns=columns, dtype=str)
     else:
         frame = pd.DataFrame({column: [] for column in columns}, dtype=str)
-    end_row_index = data_row_indices[-1] if data_row_indices else header_row_index
     return TableBlock(
         header_row=header_row_index + 1,
         start_col=start_col_index + 1,
@@ -300,20 +333,19 @@ def extract_table_blocks(
     *,
     path: str,
     split_columns: bool = True,
-) -> tuple[list[TableBlock], list[InputError]]:
+) -> tuple[list[TableBlock], list[InvalidBlock]]:
     """识别网格中的所有候选数据块；返回有效块与无法通过列名校验的块错误。"""
     normalized = normalize_grid(grid)
     if not normalized:
         return [], []
     blocks: list[TableBlock] = []
-    errors: list[InputError] = []
+    errors: list[InvalidBlock] = []
     for region in detect_block_regions(normalized, split_columns=split_columns):
         if region.min_row == region.max_row and region.min_col == region.max_col:
             continue
-        try:
-            block = _extract_block(normalized, region, path=path)
-        except InputError as exc:
-            errors.append(exc)
+        block = _extract_block(normalized, region, path=path)
+        if isinstance(block, InvalidBlock):
+            errors.append(block)
             continue
         if block is not None:
             blocks.append(block)
@@ -333,7 +365,7 @@ def select_table_block(
     *,
     path: str,
     label: str = "工作表",
-    errors: Sequence[InputError] = (),
+    errors: Sequence[InvalidBlock] = (),
 ) -> TableBlock:
     """按选择器从有效块中取出一个数据块。"""
     if selector.mode == "none":
@@ -341,7 +373,7 @@ def select_table_block(
     candidates = effective_table_blocks(blocks)
     if not candidates:
         if errors:
-            raise errors[0]
+            raise errors[0].error
         raise InputError(
             f"{label}未识别到表格数据块（仅有空单元格、标题或说明行）",
             path=path,
@@ -381,6 +413,7 @@ __all__ = [
     "BlockMode",
     "BlockRegion",
     "BlockSelector",
+    "InvalidBlock",
     "TableBlock",
     "blocks_with_metadata",
     "cell_text",

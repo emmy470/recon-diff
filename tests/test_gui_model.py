@@ -3,8 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from openpyxl import Workbook
 
-from recon_diff.errors import ConfigError
+from recon_diff.errors import ConfigError, InputError
 from recon_diff.gui_dashboard import (
     SEGMENT_ORDER,
     build_dashboard,
@@ -53,6 +54,26 @@ def _run_gmv(**overrides: object) -> tuple[GuiController, object]:
     controller = GuiController()
     view = controller.run(_gmv_request(**overrides))
     return controller, view
+
+
+def _d30_invalid_xlsx(path: Path, *, amount: int) -> Path:
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "日报"
+    cells = {
+        (4, 2): "id",
+        (4, 3): "amount",
+        (5, 2): "K1",
+        (5, 3): 100,
+        (4, 6): "id",
+        (4, 7): "id",
+        (5, 6): "K2",
+        (5, 7): amount,
+    }
+    for (row, column), value in cells.items():
+        sheet.cell(row=row, column=column, value=value)
+    workbook.save(path)
+    return path
 
 
 class TestCompareOptions:
@@ -522,6 +543,24 @@ class TestBlockAndMultiModes:
                     block_key=block_key,
                 )
             )
+
+    def test_multi_by_block_rejects_invalid_header_with_location(self, tmp_path: Path) -> None:
+        left = _d30_invalid_xlsx(tmp_path / "left.xlsx", amount=10)
+        right = _d30_invalid_xlsx(tmp_path / "right.xlsx", amount=20)
+        controller = GuiController()
+        with pytest.raises(InputError) as exc_info:
+            controller.run_multi(
+                MultiRequest(
+                    inputs=f"A={left};B={right}",
+                    key="id",
+                    value="amount",
+                    by_block=True,
+                )
+            )
+        message = str(exc_info.value)
+        for fragment in ("参与方 A", "参与方 B", "工作表 '日报'", "数据块 F4", "列名重复: id"):
+            assert fragment in message
+        assert controller.has_result is False
 
 
 class TestBaselineAndWeeklyModes:
