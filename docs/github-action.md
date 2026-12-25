@@ -5,7 +5,9 @@
 `v0.1.0` 标签仍只安装 `[fuzzy]`），按 `command` 输入运行 `compare`（默认）/ `multi` / `baseline` /
 `weekly` / `batch`。`compare` 写出四件套报告，其余命令写出各自的 Markdown / HTML / JSON 三件套；
 Action 会把主 Markdown 报告追加到 Job Summary，按需更新 Pull Request 评论，并上传 `out_dir`
-作为 workflow artifact。`compare` 与 `multi` 均支持数据块（`block` / `by_block` 等）选项。
+作为 workflow artifact。`compare` 与 `multi` 均支持数据块（`block` / `by_block` 等）选项；
+`multi` 使用 `by_block` 时若发现含数据但表头无效的区域，会以退出码 `2` 失败并在诊断报告中保留
+参与方、工作表、坐标与原因。
 整个 Action 不依赖 Bash，也不依赖 `gh` CLI，可在 Linux、Windows、macOS 的 GitHub 托管 runner 上运行。
 
 ## 用法

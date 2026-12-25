@@ -102,6 +102,8 @@
 
 `compare` 用 `--left-block` / `--right-block`（或配置 `left.block` / `right.block`）分别选择两侧数据块；`multi` 用 `--block NAME=VALUE` 为单个参与方选择数据块，或使用 `--by-block` 按同位置数据块对齐（见 [workflows.md](workflows.md) 第 4 节）。非 `auto` 的块选择不会启用流式引擎，显式 `--stream` 会报错并提示改用 `--no-stream`。
 
+含数据但表头校验失败的候选区域会记录坐标、原因与是否含数据；`multi --by-block` 遇到这类区域时以退出码 `2` 报错并标明参与方、工作表与坐标，避免只比较其余有效块而漏比。显式用 `--block` 选择有效单块时仍可按单块独立对账。
+
 ### 3.4 Parquet 与 DuckDB 读取约定（v0.2）
 
 - 支持 `.parquet` 文件，以及 `.duckdb` / `.ddb` 数据库文件中的表或视图（读取表/视图时必须配置

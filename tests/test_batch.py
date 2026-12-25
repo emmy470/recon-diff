@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
+from openpyxl import Workbook
 from rich.console import Console
 from typer.testing import CliRunner
 from typer.testing import Result as CliResult
@@ -43,6 +44,26 @@ def _invoke(args: list[str]) -> CliResult:
 
 def _write_text(path: Path, text: str) -> Path:
     path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _d30_invalid_xlsx(path: Path, *, amount: int) -> Path:
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "日报"
+    cells = {
+        (4, 2): "id",
+        (4, 3): "amount",
+        (5, 2): "K1",
+        (5, 3): 100,
+        (4, 6): "id",
+        (4, 7): "id",
+        (5, 6): "K2",
+        (5, 7): amount,
+    }
+    for (row, column), value in cells.items():
+        sheet.cell(row=row, column=column, value=value)
+    workbook.save(path)
     return path
 
 
@@ -427,6 +448,43 @@ def test_run_batch_multi_by_block_with_overrides(tmp_path: Path) -> None:
     assert "可比较 2 / 未对齐 0" in task.summary
     payload = json.loads((out_root / "blocks" / "multi-result.json").read_text(encoding="utf-8"))
     assert payload["multi_result"]["mode"] == "by_block"
+
+
+def test_run_batch_multi_by_block_rejects_invalid_header_blocks(tmp_path: Path) -> None:
+    left = _d30_invalid_xlsx(tmp_path / "left.xlsx", amount=10)
+    right = _d30_invalid_xlsx(tmp_path / "right.xlsx", amount=20)
+    path = _write_text(
+        tmp_path / "batch.yaml",
+        "\n".join(
+            [
+                "version: 1",
+                "tasks:",
+                "  - name: invalid-blocks",
+                "    command: multi",
+                "    inputs:",
+                f'      - "A={left.name}"',
+                f'      - "B={right.name}"',
+                "    key: id",
+                "    value: amount",
+                "    by_block: true",
+                "    out: invalid-blocks",
+                "",
+            ]
+        ),
+    )
+    out_root = tmp_path / "out"
+    result = run_batch(load_batch_config(path), base_dir=tmp_path, out_root=out_root)
+    assert result.exit_code == 2
+    task = result.tasks[0]
+    assert (task.status, task.exit_code) == ("error", 2)
+    assert task.summary.startswith("错误：")
+    assert task.error is not None
+    for fragment in ("参与方 A", "参与方 B", "工作表 '日报'", "数据块 F4", "列名重复: id"):
+        assert fragment in task.error
+    write_batch_reports(out_root, result)
+    report = (out_root / "batch-report.md").read_text(encoding="utf-8")
+    assert "参与方 A" in report
+    assert "列名重复: id" in report
 
 
 def _sample_result() -> BatchResult:

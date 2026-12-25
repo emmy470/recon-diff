@@ -5,6 +5,16 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- D30 修复 XLSX 同位置对账漏比：`extract_table_blocks` 对含数据但表头无效（重复列名 / 空列名）
+  的区域返回 `InvalidBlock`（坐标、原因与 `has_data`），`io/readers.py` 新增
+  `read_table_blocks_with_errors`；`multi --by-block` 在同一文件中还有有效块时也不再静默跳过无效
+  区域，而是以退出码 `2` 报错，并逐项标明参与方、工作表、数据块坐标与原因。批量任务将该错误记录为
+  `status: error`，桌面端弹窗与 GitHub Action 诊断报告保留完整定位信息；确实缺少某个位置的块仍按
+  「未对齐数据块」列出（退出码 `1`），零公共块仍返回 `2`，显式 `--block` 选择有效单块不受其他
+  无效块影响。
+
 ## [0.5.0] - 2026-12-23
 
 ### Added
