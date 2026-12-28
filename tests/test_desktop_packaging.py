@@ -3,6 +3,10 @@ from __future__ import annotations
 import ast
 import hashlib
 import importlib.util
+import json
+import os
+import shutil
+import subprocess
 import tarfile
 import tomllib
 from pathlib import Path
@@ -42,6 +46,18 @@ def _step(workflow: dict[str, Any], job: str, name: str) -> dict[str, Any]:
 @pytest.fixture(scope="module")
 def build_script() -> ModuleType:
     return _load_script("scripts/build-desktop.py", "recon_diff_build_desktop")
+
+
+@pytest.fixture(scope="module")
+def workflow_bash() -> str:
+    if os.name == "nt":
+        git = shutil.which("git")
+        bash = shutil.which("bash.exe", path=str(Path(git).parents[1] / "usr/bin")) if git else None
+    else:
+        bash = shutil.which("bash")
+    if not bash or not shutil.which("jq"):
+        pytest.skip("needs Bash (Git Bash on Windows) and jq")
+    return bash
 
 
 class TestLogoAssets:
@@ -296,7 +312,9 @@ class TestDesktopWorkflows:
         workflow = _workflow("attach-desktop-release.yml")
         triggers = _triggers(workflow)
         inputs = triggers["workflow_dispatch"]["inputs"]
-        assert set(inputs) == {"tag", "desktop_run"}
+        assert set(inputs) == {"tag", "desktop_run", "skip_queued_macos"}
+        assert inputs["skip_queued_macos"]["type"] == "boolean"
+        assert inputs["skip_queued_macos"]["default"] is False
         assert inputs["tag"]["required"] is True
         assert inputs["tag"]["type"] == "string"
         assert inputs["desktop_run"]["required"] is True
@@ -331,6 +349,93 @@ class TestDesktopWorkflows:
         assert attach["env"]["RELEASE_ID"] == "${{ steps.source.outputs.release_id }}"
         assert "repo=" in attach["run"]
         assert "$repo/" in attach["run"]
+        download = _step(workflow, "attach", "Download and verify desktop artifacts")
+        for step in (download, attach):
+            assert step["env"]["TARGETS"] == "${{ steps.source.outputs.targets }}"
+            assert 'read -ra targets <<< "$TARGETS"' in step["run"]
+
+    @pytest.mark.parametrize(
+        ("opt_in", "job", "state", "expected"),
+        [
+            (False, "macos (arm64)", "success", "macos-arm64 macos-x86_64"),
+            (False, "macos (arm64)", "queued", None),
+            (True, "macos", "queued", ""),
+            (True, "macos (arm64)", "queued", "macos-x86_64"),
+            (True, "macos (x86_64)", "cancelled", "macos-arm64"),
+            (True, "macos (arm64)", "assigned-cancelled", None),
+            (True, "macos (arm64)", "failure", None),
+            (True, "windows", "queued", None),
+            (True, "verify linux (ubuntu-24.04)", "queued", None),
+        ],
+    )
+    def test_attach_only_skips_unassigned_macos(
+        self,
+        tmp_path: Path,
+        workflow_bash: str,
+        opt_in: bool,
+        job: str,
+        state: str,
+        expected: str | None,
+    ) -> None:
+        workflow = _workflow("attach-desktop-release.yml")
+        source = _step(workflow, "attach", "Verify tag, build run, and release")
+        assert source["env"]["SKIP_QUEUED_MACOS"] == "${{ inputs.skip_queued_macos }}"
+        names = ["windows", "linux", "macos (arm64)", "macos (x86_64)"]
+        names.extend(["verify linux (ubuntu-22.04)", "verify linux (ubuntu-24.04)"])
+        conclusion = None if state == "queued" else state.removeprefix("assigned-")
+        jobs = [{"name": name, "conclusion": "success"} for name in names]
+        for item in jobs:
+            if item["name"].startswith(job):
+                item.update(
+                    status="queued" if state == "queued" else "completed",
+                    conclusion=conclusion,
+                    runner_id=int(state.startswith("assigned-")),
+                )
+        run = {
+            "path": ".github/workflows/desktop-build.yml",
+            "event": "push",
+            "head_branch": "v1.2.3",
+            "head_sha": "a" * 40,
+            "conclusion": conclusion,
+        }
+        mock = """
+        gh() {
+          case "$2" in
+            */git/*) echo "$COMMIT" ;;
+            */jobs*) echo "$JOBS" ;;
+            */actions/runs/*) echo "$RUN" ;;
+            */releases/tags/*) echo '{"id":1,"assets":[]}' ;;
+            *) return 1 ;;
+          esac
+        }
+        """
+        if os.name == "nt":
+            mock += 'jq() { command jq -b "$@"; }\n'
+        result = subprocess.run(
+            [workflow_bash, "-s"],
+            cwd=tmp_path,
+            env=dict(
+                os.environ,
+                GH_REPO="example/repo",
+                TAG=run["head_branch"],
+                BUILD_RUN="1",
+                COMMIT=run["head_sha"],
+                GITHUB_OUTPUT="output",
+                SKIP_QUEUED_MACOS=str(opt_in).lower(),
+                RUN=json.dumps(run),
+                JOBS=json.dumps({"jobs": jobs}),
+            ),
+            input=(mock + source["run"]).encode(),
+            capture_output=True,
+            timeout=20,
+        )
+        output = tmp_path / "output"
+        if expected is None:
+            assert result.returncode != 0 and not output.exists()
+        else:
+            assert result.returncode == 0, (result.stdout, result.stderr)
+            targets = f"targets=windows-x86_64 linux-x86_64 {expected}".rstrip()
+            assert targets in output.read_text().splitlines()
 
 
 class TestPackagingMetadata:

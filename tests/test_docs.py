@@ -160,7 +160,7 @@ def test_bilingual_faqs_have_matching_question_count_and_rules() -> None:
         "fail_on: never",
         "has_differences",
         "metriccontract",
-        "0.5.0",
+        "0.5.1",
     ):
         assert term in zh
         assert term in en
@@ -414,8 +414,8 @@ def test_v02_docs_describe_engine_and_duckdb_boundaries() -> None:
 
     zh = _read("README.md")
     en = _read("README.en.md")
-    assert "v0.5.0 已发布" in zh
-    assert "v0.5.0 is published" in en
+    assert "v0.5.1 已发布" in zh
+    assert "v0.5.1 is published" in en
     for text in (zh, en):
         assert "docs/workflows.md" in text
         assert "docs/workflows.en.md" in text

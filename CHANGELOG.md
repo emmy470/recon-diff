@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-28
+
 ### Added
 
 - D32 新增 `recon-diff gui --self-test`，复用独立桌面版的 Tk 流程自检，成功返回 `0`，失败返回 `2` 并显示原因。
@@ -22,6 +24,11 @@
 - D31 统一 CSV / TSV 内存、流式和自动模式的表头识别与行校验。分隔符补齐的标题和引号内换行均可正确解析，
   单列表保留首条表头记录。逐批读取时校验原始字段数和左右空列，错误指向原文件行号。
   显式 `--stream` 也按两侧各自的 `block: none` 设置读取。见 [跨格式示例](examples/blocks-recon/README.md)。
+
+### Upgrade
+
+- D33 发布 `v0.5.1`。使用 `pipx upgrade recon-diff` 或 `python -m pip install -U recon-diff==0.5.1` 更新。
+  GitHub Action 使用 `emmy470/recon-diff@v0.5.1`。桌面程序和 `SHA256SUMS.txt` 见[发行页](https://github.com/emmy470/recon-diff/releases/tag/v0.5.1)。
 
 ## [0.5.0] - 2026-12-23
 
@@ -298,7 +305,8 @@
   Trusted Publishing 发布 `recon-diff 0.1.0`（`recon_diff-0.1.0-py3-none-any.whl` /
   `recon_diff-0.1.0.tar.gz`，附 publish attestation），干净环境 `pipx install recon-diff==0.1.0` 验收通过。
 
-[Unreleased]: https://github.com/emmy470/recon-diff/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/emmy470/recon-diff/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/emmy470/recon-diff/releases/tag/v0.5.1
 [0.5.0]: https://github.com/emmy470/recon-diff/releases/tag/v0.5.0
 [0.4.0]: https://github.com/emmy470/recon-diff/releases/tag/v0.4.0
 [0.3.0]: https://github.com/emmy470/recon-diff/releases/tag/v0.3.0

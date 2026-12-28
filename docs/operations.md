@@ -1,18 +1,18 @@
 # 发布后运营手册（v0.5.x）
 
-本文件供维护者使用：记录 v0.5.0 发布后的运营检查清单、反馈处理方式、传播草稿与复盘模板。**这里的内容不会自动发布，也不构成对外事实声明；发布到任何渠道前必须按当时实际情况核对并替换日期、链接与数字。**
+本文件供维护者使用：记录 v0.5.1 发布后的运营检查清单、反馈处理方式、传播草稿与复盘模板。**这里的内容不会自动发布，也不构成对外事实声明；发布到任何渠道前必须按当时实际情况核对并替换日期、链接与数字。**
 
-## 1. 当前基线（2026-12-23）
+## 1. 当前基线（v0.5.1）
 
-- `recon-diff 0.5.0` 已于 2026-12-23 发布到 PyPI 与 GitHub Release（tag `v0.5.0`）；`publish-pypi` 工作流 `build` / `publish` 通过，`desktop-build` 四目标构建与 `attach-desktop-release` 附件校验通过，Release 附 Windows / Linux / macOS 桌面产物与 `SHA256SUMS.txt`。上一版本 `0.4.0` 于 2026-12-21 发布。
-- 仓库当前为 1 star、0 fork、0 个外部 Issue / 外部公开案例；尚无首批外部用户反馈，也尚无外部采用声明。作者自测、`examples/` 与 20 组合成基准不计为外部案例。
-- 当前已知 P0 bug：无。v0.5.0 新增表格数据块识别与同位置多表对比、批量对账（`batch`）、自定义归因规则插件 API 与多模式桌面 / GitHub Action；核心离线边界不变（本地只读、不执行任意 SQL、不联网；插件仅加载用户显式启用并已安装的 entry point；桌面版同样不联网、不收集遥测）。
+- `recon-diff 0.5.1` 对应 [PyPI](https://pypi.org/project/recon-diff/0.5.1/) 和 [GitHub Release](https://github.com/emmy470/recon-diff/releases/tag/v0.5.1)。上一个版本 `0.5.0` 发布于 2026-12-23。
+- 截至 2026-12-23，仓库有 1 star、0 fork、0 个外部 Issue / 外部公开案例；尚无首批外部用户反馈，也尚无外部采用声明。作者自测、`examples/` 与 20 组合成基准不计为外部案例。
+- 本版重点复核两侧均存在无效表头的 XLSX 同位置对账、跨 32 MiB 阈值的 CSV / TSV 对账，以及安装后的 `recon-diff gui --self-test`。
 - 详细进度、测试数与发布证据记录在父工作区的 `工作进度说明/P3-progress.md`。
 
 ## 2. 发布后 0–7 天检查清单
 
-- [ ] 核对 PyPI `recon-diff` 0.5.0 文件、publish attestation、GitHub Release 附件（wheel / sdist、Windows GUI 与 CLI exe、Linux / macOS tar.gz、`SHA256SUMS.txt`）与 tag `v0.5.0` 指向一致。
-- [ ] 核对 `uses: emmy470/recon-diff@v0.5.0` 在示例工作流可用，CI 与 `action-self-test` 在 `main` 全绿；三平台桌面产物经 `--check-runtime` 与 `--self-test` 验证。
+- [ ] 核对 PyPI `recon-diff` 0.5.1 文件、publish attestation、GitHub Release 附件（wheel / sdist、Windows GUI 与 CLI exe、Linux / macOS tar.gz、`SHA256SUMS.txt`）与 tag `v0.5.1` 指向一致。
+- [ ] 核对 `uses: emmy470/recon-diff@v0.5.1` 在示例工作流可用，CI 与 `action-self-test` 在 `main` 全绿；三平台桌面产物经 `--check-runtime` 与 `--self-test` 验证。
 - [ ] 每天查看 Issues / PR：Bug、Feature、Reconciliation case 按 [反馈与脱敏指南](feedback.md) 分诊；缺少复现先要最小合成样例，不凭猜测修。
 - [ ] 同类问题出现两次：补进 [FAQ](faq.md) 与 [FAQ (English)](faq.en.md)，必要时补最小测试。
 - [ ] 确认外部反馈与案例后才更新“谁在用 / 用户案例”；未获书面许可或未脱敏时只记录在内部进度表，不公开引用。

@@ -4,13 +4,17 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to attach desktop builds to (for example, v0.5.0)
+        description: Existing release tag to attach desktop builds to (for example, v0.5.1)
         required: true
         type: string
       desktop_run:
-        description: Successful desktop build run ID for that tag
+        description: Desktop build run ID for that tag
         required: true
         type: string
+      skip_queued_macos:
+        description: Skip only macOS jobs queued or cancelled without a runner
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -33,6 +37,8 @@ jobs:
     steps:
       - name: Verify tag, build run, and release
         id: source
+        env:
+          SKIP_QUEUED_MACOS: ${{ inputs.skip_queued_macos }}
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD_RUN" =~ ^[0-9]+$ ]]
@@ -42,22 +48,50 @@ jobs:
           [[ "$tag_object" =~ ^[a-f0-9]{40}$ ]]
           commit=$(gh api "$repo/git/tags/$tag_object" --jq '.object | select(.type == "commit") | .sha')
           [[ "$commit" =~ ^[a-f0-9]{40}$ ]]
-          gh api "$repo/actions/runs/$BUILD_RUN" | jq -e --arg tag "$TAG" --arg commit "$commit" '
+          run=$(gh api "$repo/actions/runs/$BUILD_RUN")
+          jq -e --arg tag "$TAG" --arg commit "$commit" '
             .path == ".github/workflows/desktop-build.yml" and .event == "push" and
-            .head_branch == $tag and .head_sha == $commit and .conclusion == "success"' >/dev/null
-          release=$(gh api "$repo/releases/tags/$TAG" | jq -er '.id')
+            .head_branch == $tag and .head_sha == $commit' <<< "$run" >/dev/null
+          release_json=$(gh api "$repo/releases/tags/$TAG")
+          release=$(jq -er '.id' <<< "$release_json")
           [[ "$release" =~ ^[0-9]+$ ]]
+          targets=(windows-x86_64 linux-x86_64)
+          if jq -e '.conclusion == "success"' <<< "$run" >/dev/null; then
+            targets+=(macos-arm64 macos-x86_64)
+          else
+            [[ "$SKIP_QUEUED_MACOS" == true ]]
+            jq -e '.conclusion == null or .conclusion == "cancelled"' <<< "$run" >/dev/null
+            jobs=$(gh api "$repo/actions/runs/$BUILD_RUN/jobs?per_page=100")
+            jq -e '[.jobs[] | select(.name != "macos (arm64)" and .name != "macos (x86_64)")] |
+              (map(.name) | sort) == ["linux", "verify linux (ubuntu-22.04)", "verify linux (ubuntu-24.04)", "windows"]
+              and all(.[]; .conclusion == "success")' <<< "$jobs" >/dev/null
+            for arch in arm64 x86_64; do
+              job=$(jq -ce --arg name "macos ($arch)" '
+                [.jobs[] | select(.name == $name)] | select(length == 1) | .[0]' <<< "$jobs")
+              if jq -e '.conclusion == "success"' <<< "$job" >/dev/null; then
+                targets+=("macos-$arch")
+              else
+                jq -e '(.runner_id // 0) == 0 and (.runner_name // "") == "" and
+                  ((.status == "queued" and .conclusion == null) or .conclusion == "cancelled")' <<< "$job" >/dev/null
+                jq -e --arg name "recon-diff-$version-macos-$arch-gui.tar.gz" '
+                  all(.assets[]; .name != $name)' <<< "$release_json" >/dev/null
+                echo "::notice::Skipping macOS $arch without a runner"
+              fi
+            done
+          fi
+          echo "targets=${targets[*]}" >> "$GITHUB_OUTPUT"
           printf 'release_id=%s\nversion=%s\n' "$release" "$version" >> "$GITHUB_OUTPUT"
 
       - name: Download and verify desktop artifacts
         env:
-          VERSION: ${{ steps.source.outputs.version }}
+          TARGETS: ${{ steps.source.outputs.targets }}
         run: |
           set -euo pipefail
           mkdir -p dist && cd dist
           repo="repos/$GH_REPO"
           artifact_json=$(gh api "$repo/actions/runs/$BUILD_RUN/artifacts?per_page=100")
-          for target in windows-x86_64 linux-x86_64 macos-arm64 macos-x86_64; do
+          read -ra targets <<< "$TARGETS"
+          for target in "${targets[@]}"; do
             artifact=$(jq -cer --arg name "desktop-$target" '
               [.artifacts[] | select(.name == $name and (.expired | not))] | select(length == 1) | .[0]' <<< "$artifact_json")
             artifact_id=$(jq -r '.id' <<< "$artifact")
@@ -67,50 +101,33 @@ jobs:
               -H "Authorization: Bearer $GH_TOKEN" -o "$target.zip" \
               "https://api.github.com/$repo/actions/artifacts/$artifact_id/zip"
             printf '%s  %s\n' "${checksum#sha256:}" "$target.zip" | sha256sum --check -
-            mkdir -p "$target" && unzip -q "$target.zip" -d "$target"
           done
 
       - name: Verify manifests and attach to the release
         env:
           VERSION: ${{ steps.source.outputs.version }}
           RELEASE_ID: ${{ steps.source.outputs.release_id }}
+          TARGETS: ${{ steps.source.outputs.targets }}
         run: |
           set -euo pipefail
           repo="repos/$GH_REPO"
           cd dist
           version="$VERSION"
-          check_zip() {
-            local zip_name="$1"
-            shift
-            [[ $(unzip -Z1 "$zip_name" | sort) == "$(printf '%s\n' "$@" | sort)" ]]
-          }
-          check_zip windows-x86_64.zip \
-            "recon-diff-$version-windows-x86_64-gui.exe" \
-            "recon-diff-$version-windows-x86_64.exe" \
-            "SHA256SUMS-windows-x86_64.txt"
-          check_zip linux-x86_64.zip \
-            "recon-diff-$version-linux-x86_64-gui.tar.gz" \
-            "SHA256SUMS-linux-x86_64.txt"
-          check_zip macos-arm64.zip \
-            "recon-diff-$version-macos-arm64-gui.tar.gz" \
-            "SHA256SUMS-macos-arm64.txt"
-          check_zip macos-x86_64.zip \
-            "recon-diff-$version-macos-x86_64-gui.tar.gz" \
-            "SHA256SUMS-macos-x86_64.txt"
-          for target in windows-x86_64 linux-x86_64 macos-arm64 macos-x86_64; do
-            (cd "$target" && sha256sum -c "SHA256SUMS-$target.txt")
-          done
-          assets=(
-            "recon-diff-$version-windows-x86_64-gui.exe"
-            "recon-diff-$version-windows-x86_64.exe"
-            "recon-diff-$version-linux-x86_64-gui.tar.gz"
-            "recon-diff-$version-macos-arm64-gui.tar.gz"
-            "recon-diff-$version-macos-x86_64-gui.tar.gz"
-          )
-          for target in windows-x86_64 linux-x86_64 macos-arm64 macos-x86_64; do
-            for asset in "${assets[@]}"; do
-              if [[ -f "$target/$asset" ]]; then cp "$target/$asset" .; fi
-            done
+          read -ra targets <<< "$TARGETS"
+          assets=()
+          for target in "${targets[@]}"; do
+            manifest="SHA256SUMS-$target.txt"
+            if [[ "$target" == windows-x86_64 ]]; then
+              files=("recon-diff-$version-$target-gui.exe" "recon-diff-$version-$target.exe")
+            else
+              files=("recon-diff-$version-$target-gui.tar.gz")
+            fi
+            [[ $(unzip -Z1 "$target.zip" | sort) == "$(printf '%s\n' "${files[@]}" "$manifest" | sort)" ]]
+            unzip -q "$target.zip" -d "$target"
+            [[ $(cut -c 67- "$target/$manifest" | sort) == "$(printf '%s\n' "${files[@]}" | sort)" ]]
+            (cd "$target" && sha256sum -c --strict "$manifest")
+            for asset in "${files[@]}"; do cp "$target/$asset" .; done
+            assets+=("${files[@]}")
           done
           sha256sum "${assets[@]}" > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
