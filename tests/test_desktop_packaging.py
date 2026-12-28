@@ -48,6 +48,18 @@ def build_script() -> ModuleType:
     return _load_script("scripts/build-desktop.py", "recon_diff_build_desktop")
 
 
+@pytest.fixture(scope="module")
+def workflow_bash() -> str:
+    if os.name == "nt":
+        git = shutil.which("git")
+        bash = shutil.which("bash.exe", path=str(Path(git).parents[1] / "usr/bin")) if git else None
+    else:
+        bash = shutil.which("bash")
+    if not bash or not shutil.which("jq"):
+        pytest.skip("needs Bash (Git Bash on Windows) and jq")
+    return bash
+
+
 class TestLogoAssets:
     def test_logo_and_icon_dimensions(self) -> None:
         logo = Image.open(ROOT / "assets" / "logo.png")
@@ -342,9 +354,6 @@ class TestDesktopWorkflows:
             assert step["env"]["TARGETS"] == "${{ steps.source.outputs.targets }}"
             assert 'read -ra targets <<< "$TARGETS"' in step["run"]
 
-    @pytest.mark.skipif(
-        not shutil.which("bash") or not shutil.which("jq"), reason="needs bash + jq"
-    )
     @pytest.mark.parametrize(
         ("opt_in", "job", "state", "expected"),
         [
@@ -360,7 +369,13 @@ class TestDesktopWorkflows:
         ],
     )
     def test_attach_only_skips_unassigned_macos(
-        self, tmp_path: Path, opt_in: bool, job: str, state: str, expected: str | None
+        self,
+        tmp_path: Path,
+        workflow_bash: str,
+        opt_in: bool,
+        job: str,
+        state: str,
+        expected: str | None,
     ) -> None:
         workflow = _workflow("attach-desktop-release.yml")
         source = _step(workflow, "attach", "Verify tag, build run, and release")
@@ -397,7 +412,7 @@ class TestDesktopWorkflows:
         if os.name == "nt":
             mock += 'jq() { command jq -b "$@"; }\n'
         result = subprocess.run(
-            ["bash", "-s"],
+            [workflow_bash, "-s"],
             cwd=tmp_path,
             env=dict(
                 os.environ,
@@ -418,7 +433,7 @@ class TestDesktopWorkflows:
         if expected is None:
             assert result.returncode != 0 and not output.exists()
         else:
-            assert result.returncode == 0, result.stderr
+            assert result.returncode == 0, (result.stdout, result.stderr)
             targets = f"targets=windows-x86_64 linux-x86_64 {expected}".rstrip()
             assert targets in output.read_text().splitlines()
 
