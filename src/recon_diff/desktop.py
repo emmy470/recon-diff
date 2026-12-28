@@ -57,14 +57,17 @@ def _ensure_std_streams() -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     _ensure_std_streams()
-    parser = argparse.ArgumentParser(prog="recon-diff-gui", description="recon-diff 桌面可视化")
+    parser = argparse.ArgumentParser(
+        prog="recon-diff-gui",
+        description="recon-diff 桌面可视化。预填左右表时，无配置先预览，有配置直接对账。",
+    )
     parser.add_argument("--version", action="version", version=f"recon-diff {__version__}")
     parser.add_argument("--left", default="", help="左表文件（可选）")
     parser.add_argument("--right", default="", help="右表文件（可选）")
     parser.add_argument("--config", default="", help="对账配置 YAML（可选）")
     parser.add_argument("--check-runtime", action="store_true", help="检查图形环境，不打开主窗口")
     parser.add_argument(
-        "--self-test", action="store_true", help="用内置样例自检桌面对账与报告导出流程后退出"
+        "--self-test", action="store_true", help="用内置样例自检桌面预览、对账与报告导出后退出"
     )
     args = parser.parse_args(argv)
     try:

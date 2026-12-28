@@ -5,14 +5,15 @@ from __future__ import annotations
 import json
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from recon_diff.baseline import BaselineResult, compare_baseline_files
 from recon_diff.compare import run_compare
-from recon_diff.config import CompareOptions, load_config, resolve_compare_options
+from recon_diff.config import CompareOptions, ReconConfig, load_config, resolve_compare_options
 from recon_diff.errors import ConfigError, ReconError
 from recon_diff.explain import explain_run
+from recon_diff.gui_preview import BlockPreview, preview_table
 from recon_diff.io.blocks import parse_block_selector
 from recon_diff.io.writers import (
     BaselineReportFiles,
@@ -78,6 +79,8 @@ class CompareRequest:
     right_table: str = ""
     left_block: str = ""
     right_block: str = ""
+    left_sheet: str | None = None
+    right_sheet: str | None = None
 
 
 @dataclass(frozen=True)
@@ -93,6 +96,7 @@ class MultiRequest:
     block_value: str = ""
     abs_tolerance: str = ""
     rel_tolerance: str = ""
+    sheets: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -238,20 +242,25 @@ def _parse_block_overrides(raw: str, *, option: str) -> dict[str, list[str]]:
     return overrides
 
 
+def _compare_config(request: CompareRequest) -> ReconConfig:
+    config = (
+        load_config(_required_file(request.config, label="配置文件"))
+        if request.config.strip()
+        else ReconConfig()
+    )
+    for side, sheet in ((config.left, request.left_sheet), (config.right, request.right_sheet)):
+        if sheet is not None:
+            side.sheet = sheet
+            side.block = None
+    return config
+
+
 def build_compare_options(request: CompareRequest) -> CompareOptions:
     """Validate the form values and merge them with the optional YAML config."""
 
     left = _required_file(request.left, label="左表文件")
     right = _required_file(request.right, label="右表文件")
-    config_model = None
-    config_text = request.config.strip()
-    if config_text:
-        config_path = Path(config_text).expanduser()
-        if not config_path.exists():
-            raise ConfigError(f"配置文件不存在: {config_path}")
-        if not config_path.is_file():
-            raise ConfigError(f"配置文件不是文件: {config_path}")
-        config_model = load_config(config_path)
+    config_model = _compare_config(request)
     key_mode = request.key_mode.strip() or None
     if key_mode is not None and key_mode not in KEY_MODES:
         raise ConfigError(f"主键模式只能是 {' / '.join(KEY_MODES)}，收到: {key_mode}")
@@ -278,16 +287,72 @@ def build_compare_options(request: CompareRequest) -> CompareOptions:
     )
 
 
-def build_multi_options(request: MultiRequest) -> MultiOptions:
-    """Validate multi-party form values and parse data block selectors."""
-
+def _multi_inputs(request: MultiRequest, *, preview: bool = False) -> list[MultiInput]:
     specs = _split_specs(request.inputs)
     block_specs = _split_specs(request.blocks)
     if request.by_block and block_specs:
         raise ConfigError("按数据块对账不能与指定数据块同时使用")
+    if preview and not specs:
+        return []
+    inputs = parse_multi_inputs(specs, blocks=block_specs, allow_single=preview)
+    sheets = dict(request.sheets)
+    return [replace(item, sheet=sheets.get(item.name)) for item in inputs]
+
+
+def multi_source_paths(inputs: str) -> dict[str, Path]:
+    items = _multi_inputs(MultiRequest(inputs=inputs), preview=True)
+    return {item.name: item.path for item in items}
+
+
+def without_block_specs(blocks: str, names: set[str]) -> str:
+    return ";".join(
+        spec for spec in _split_specs(blocks) if spec.partition("=")[0].strip() not in names
+    )
+
+
+def preview_tables(request: CompareRequest | MultiRequest) -> list[BlockPreview]:
+    """Read the configured sources without requiring any reconciliation keys."""
+    entries: list[BlockPreview] = []
+    if isinstance(request, MultiRequest):
+        for item in _multi_inputs(request, preview=True):
+            entries.extend(
+                preview_table(
+                    item.name,
+                    item.path,
+                    sheet=item.sheet,
+                    table=item.table,
+                    block=item.block,
+                    by_block=request.by_block,
+                )
+            )
+        return entries
+
+    config = _compare_config(request)
+    for name, path, side, table, block in (
+        ("左表", request.left, config.left, request.left_table, request.left_block),
+        ("右表", request.right, config.right, request.right_table, request.right_block),
+    ):
+        if path.strip():
+            entries.extend(
+                preview_table(
+                    name,
+                    Path(path.strip()).expanduser(),
+                    sheet=side.sheet,
+                    table=table.strip() or side.table,
+                    encoding=side.encoding,
+                    delimiter=side.delimiter,
+                    block=block.strip() or side.block,
+                )
+            )
+    return entries
+
+
+def build_multi_options(request: MultiRequest) -> MultiOptions:
+    """Validate multi-party form values and parse data block selectors."""
+
+    inputs = _multi_inputs(request)
     if (request.block_key.strip() or request.block_value.strip()) and not request.by_block:
         raise ConfigError("数据块主键 / 值列覆盖仅可与「按数据块对账」同时使用")
-    inputs = parse_multi_inputs(specs, blocks=block_specs)
     key_columns = _split_columns(request.key)
     if not key_columns:
         raise ConfigError("多方对账需要主键列")

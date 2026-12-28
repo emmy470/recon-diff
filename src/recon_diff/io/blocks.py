@@ -127,6 +127,8 @@ class InvalidBlock:
     end_col: int
     has_data: bool
     error: InputError
+    columns: tuple[str, ...] = ()
+    row_count: int = 0
 
     @property
     def anchor(self) -> str:
@@ -309,6 +311,8 @@ def _extract_block(
             end_col=end_col_index + 1,
             has_data=bool(data_row_indices),
             error=exc,
+            columns=tuple(header_values),
+            row_count=len(data_row_indices),
         )
     records = [
         [grid[row][c] for c in range(start_col_index, end_col_index + 1)]

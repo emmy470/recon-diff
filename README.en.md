@@ -61,6 +61,12 @@ Prefer not to install Python, or prefer a graphical workflow? Download the stand
 
 Run `recon-diff gui` to open the desktop workspace. Use `--left`, `--right` and `--config` to prefill paths. Click “开始对账” (Run reconciliation) to inspect the total delta, attributions and evidence for each difference, then export the four report files or open the HTML report.
 
+**Development build (`main`, not in v0.5.1):** In two-table or multi-party mode, select a file and click “表格预览” (Preview tables). No key is required. Switch worksheets to inspect block ranges, column names, row counts, sample rows and errors. After installing from source, try the [daily report example](examples/blocks-recon/README.md) from the repository root:
+
+```shell
+recon-diff gui --left examples/blocks-recon/left.xlsx --right examples/blocks-recon/right.xlsx
+```
+
 `recon-diff gui --check-runtime` checks Tk and prints its version. `recon-diff gui --self-test` runs the same reconciliation and export checks as the standalone desktop app using built-in examples. Both checks require a display and exit automatically with code `0` on success or `2` and a diagnostic on failure. [Desktop checks](docs/desktop.md#桌面自检)
 
 Platform requirements, SHA-256 verification, first-launch notes for Windows SmartScreen / macOS Gatekeeper, and building all three packages from source with `pip install ".[exe]"` plus `python scripts/build-desktop.py` are documented in [docs/desktop.md](docs/desktop.md) (Simplified Chinese).
@@ -356,6 +362,13 @@ Full FAQ (privacy boundary, formats and encodings, the 7 rules, explanation rati
 - [x] D31 Use the same CSV / TSV record and header rules in memory, streaming and automatic modes.
 - [x] D32 Run the desktop checks from `recon-diff gui --self-test`.
 - [x] D33 Publish `v0.5.1` to PyPI and GitHub Releases.
+
+**v0.6.0 (in development)**
+
+- [x] D34 [Desktop preview](docs/desktop.md#表格预览): switch worksheets and inspect blocks and errors using the reconciliation readers.
+- [ ] D35 Select blocks, keys and value columns and check alignment before running.
+- [ ] D36 Run batch jobs and inspect per-task reports on the desktop.
+- [ ] D37 Verify compatibility and all three platforms, then publish `v0.6.0`.
 
 ## License, contribution, and docs
 

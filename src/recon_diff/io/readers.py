@@ -139,6 +139,11 @@ class BlockReadResult:
     tables: list[LoadedTable]
     invalid_blocks: list[InvalidBlock] = field(default_factory=list)
     sheet: str | None = None
+    sheets: list[str] = field(default_factory=list)
+
+    @property
+    def blocking_invalid_blocks(self) -> list[InvalidBlock]:
+        return [block for block in self.invalid_blocks if block.has_data or not self.tables]
 
 
 def detect_encoding(raw: bytes) -> tuple[str, bool]:
@@ -214,14 +219,23 @@ def _resolve_sheet(
     return sheet, sheet_names
 
 
+def _open_excel(path: Path) -> pd.ExcelFile:
+    try:
+        return pd.ExcelFile(path, engine="openpyxl")
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile, InvalidFileException) as exc:
+        raise InputError(f"无法读取 Excel 文件: {exc}", path=str(path)) from exc
+
+
+def excel_sheet_names(path: Path) -> tuple[str, ...]:
+    """List alternatives even if the selected worksheet cannot be read."""
+    with _open_excel(path) as excel:
+        return tuple(str(name) for name in excel.sheet_names)
+
+
 def _read_excel_grid(
     path: Path, *, sheet: str | int | None
 ) -> tuple[str, list[str], list[list[str]]]:
-    try:
-        excel = pd.ExcelFile(path, engine="openpyxl")
-    except (OSError, ValueError, KeyError, zipfile.BadZipFile, InvalidFileException) as exc:
-        raise InputError(f"无法读取 Excel 文件: {exc}", path=str(path)) from exc
-    try:
+    with _open_excel(path) as excel:
         sheet_name, sheet_names = _resolve_sheet(excel, sheet, path)
         try:
             raw_frame = pd.read_excel(
@@ -234,9 +248,6 @@ def _read_excel_grid(
             )
         except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
             raise InputError(f"读取工作表 '{sheet_name}' 失败: {exc}", path=str(path)) from exc
-    finally:
-        excel.close()
-
     if raw_frame.empty:
         raise InputError(f"工作表 '{sheet_name}' 为空", path=str(path))
     grid = [
@@ -358,7 +369,9 @@ def _read_excel_blocks_with_errors(path: Path, *, sheet: str | int | None) -> Bl
                 count=count,
             )
         )
-    return BlockReadResult(tables=tables, invalid_blocks=invalid_blocks, sheet=sheet_name)
+    return BlockReadResult(
+        tables=tables, invalid_blocks=invalid_blocks, sheet=sheet_name, sheets=sheet_names
+    )
 
 
 def _read_duckdb_table(path: Path, *, table: str | None) -> LoadedTable:
