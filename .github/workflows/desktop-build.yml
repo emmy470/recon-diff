@@ -34,6 +34,10 @@ jobs:
           if ($process.ExitCode -ne 0) { Write-Error "GUI --self-test failed with $($process.ExitCode)"; exit 4 }
           & $cli.FullName --version
           if ($LASTEXITCODE -ne 0) { exit 5 }
+          & $cli.FullName gui --check-runtime
+          if ($LASTEXITCODE -ne 0) { exit 8 }
+          & $cli.FullName gui --self-test
+          if ($LASTEXITCODE -ne 0) { exit 9 }
           $out = Join-Path $env:RUNNER_TEMP 'recon-diff-smoke'
           & $cli.FullName compare --left examples/gmv-recon/left.csv --right examples/gmv-recon/right.csv --config examples/gmv-recon/config.yaml --out $out --format json
           $code = $LASTEXITCODE

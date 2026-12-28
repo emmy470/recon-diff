@@ -9,6 +9,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from time import monotonic, sleep
 from typing import Any
+from unittest.mock import patch
 
 _LEFT_CSV = """order_id,created_at,status,currency,amount
 A1,2026-10-31 09:00:00,PAID,CNY,100.00
@@ -234,7 +235,13 @@ def run_gui_self_test() -> None:
 
             app.item_tree.selection_set(item_id_for("A4"))
             app._on_item_select()
-            app._copy_detail()
+            copied: list[str] = []
+            with (
+                patch.object(root, "clipboard_clear", copied.clear),
+                patch.object(root, "clipboard_append", copied.append),
+            ):
+                app._copy_detail()
+            _expect(len(copied) == 1 and "变更 · A4" in copied[0], "复制详情内容错误")
             _expect("已复制详情" in app.status_var.get(), "复制详情状态未更新")
 
             app.export_reports()

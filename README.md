@@ -59,7 +59,9 @@ macOS / Linux 将最后两行换成 `source .venv/bin/activate`、`pip install -
 
 不想装 Python，或更习惯图形界面：到 [GitHub Releases](https://github.com/emmy470/recon-diff/releases) 下载对应平台的独立程序（Windows x64 `recon-diff-<版本>-windows-x86_64-gui.exe`、Linux x64 `-linux-x86_64-gui.tar.gz`、macOS `-macos-arm64-gui.tar.gz` / `-macos-x86_64-gui.tar.gz`），打开即可使用——Windows 为 GUI 子系统程序，**不会弹出黑色命令行窗口**。
 
-界面为单窗口工作区：选择左右报表与可选的配置文件 → 「开始对账」→ 查看看板卡片（差异合计 / 新增 / 缺失 / 变更 / 总差额 / 解释率）、归因结论与差异清单，选中差异项查看右侧详情与证据 JSON → 「导出四件套…」或「打开 HTML 报告」。也支持从源码启动图形界面：`recon-diff gui [--left ...] [--right ...] [--config ...]`；`recon-diff gui --check-runtime` 与 `--self-test` 用于自检。
+运行 `recon-diff gui` 打开桌面工作区，也可用 `--left`、`--right` 和 `--config` 预填报表与配置。点击「开始对账」后可查看差异金额、归因和逐项证据，再选择「导出四件套…」或「打开 HTML 报告」。
+
+`recon-diff gui --check-runtime` 检查 Tk 环境并显示版本。`recon-diff gui --self-test` 使用内置样例运行与独立桌面版相同的对账和导出流程。两项检查都需要图形显示，成功后自动退出并返回 `0`，失败返回 `2` 并提示原因。[桌面自检说明](docs/desktop.md#桌面自检)
 
 各平台运行要求、SHA-256 校验、Windows SmartScreen / macOS Gatekeeper 首次打开说明、以及用 `pip install ".[exe]"` + `python scripts/build-desktop.py` 从源码打三平台安装包，见 [docs/desktop.md](docs/desktop.md)。
 

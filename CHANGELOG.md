@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- D32 新增 `recon-diff gui --self-test`，复用独立桌面版的 Tk 流程自检，成功返回 `0`，失败返回 `2` 并显示原因。
+  `--check-runtime` 可单独检查图形环境。内置自检在内存中核对复制内容，保留系统剪贴板。
+
 ### Fixed
 
 - D30 修复 XLSX 同位置对账漏比：`extract_table_blocks` 对含数据但表头无效（重复列名 / 空列名）

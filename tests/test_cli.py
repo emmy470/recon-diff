@@ -549,6 +549,38 @@ def test_main_reconfigures_stdio_and_invokes_app(monkeypatch: pytest.MonkeyPatch
     assert invoked == [True]
 
 
+def test_gui_help_lists_both_checks() -> None:
+    result = _invoke(["gui", "--help"])
+    assert result.exit_code == 0
+    assert "--self-test" in _plain(result.stdout)
+    assert "--check-runtime" in _plain(result.stdout)
+
+
+def test_gui_self_test_runs_desktop_workflow_and_exits(monkeypatch: pytest.MonkeyPatch) -> None:
+    from recon_diff import desktop_selftest
+
+    calls: list[str] = []
+    monkeypatch.setattr(desktop_selftest, "run_gui_self_test", lambda: calls.append("self-test"))
+    result = _invoke(["gui", "--self-test"])
+    assert result.exit_code == 0
+    assert calls == ["self-test"]
+    assert "桌面流程自检通过" in result.stdout
+
+
+def test_gui_self_test_reports_startup_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    from recon_diff import desktop_selftest
+
+    def fail_startup() -> None:
+        raise RuntimeError("无法连接图形显示")
+
+    monkeypatch.setattr(desktop_selftest, "run_gui_self_test", fail_startup)
+    result = _invoke(["gui", "--self-test"])
+    assert result.exit_code == 2
+    assert "无法连接图形显示" in result.output
+    assert "桌面流程自检通过" not in result.output
+    assert "Traceback" not in result.output
+
+
 def test_gui_command_check_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
     from recon_diff import gui as gui_module
 
