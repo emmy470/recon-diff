@@ -719,10 +719,23 @@ def gui(
     right: Annotated[str | None, typer.Option("--right", help="右表文件（可选）。")] = None,
     config: Annotated[str | None, typer.Option("--config", help="对账配置 YAML（可选）。")] = None,
     check_runtime: Annotated[
-        bool, typer.Option("--check-runtime", help="检查图形环境后退出。")
+        bool, typer.Option("--check-runtime", help="检查 Tk 图形环境并显示版本后退出。")
+    ] = False,
+    self_test: Annotated[
+        bool, typer.Option("--self-test", help="用内置样例自检桌面对账与报告导出流程后退出。")
     ] = False,
 ) -> None:
-    """打开桌面可视化界面（需要 Tkinter）。"""
+    """打开桌面可视化界面或运行自检（需要 Tkinter 和图形显示）。"""
+    if self_test:
+        try:
+            from recon_diff.desktop_selftest import run_gui_self_test
+
+            run_gui_self_test()
+        except Exception as exc:
+            _fail(ReconError(f"桌面流程自检失败: {exc}"))
+        typer.echo("桌面流程自检通过")
+        return
+
     try:
         from recon_diff import gui as gui_module
     except Exception as exc:

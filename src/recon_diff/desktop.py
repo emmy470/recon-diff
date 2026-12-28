@@ -63,7 +63,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--right", default="", help="右表文件（可选）")
     parser.add_argument("--config", default="", help="对账配置 YAML（可选）")
     parser.add_argument("--check-runtime", action="store_true", help="检查图形环境，不打开主窗口")
-    parser.add_argument("--self-test", action="store_true", help="运行本地桌面流程自检")
+    parser.add_argument(
+        "--self-test", action="store_true", help="用内置样例自检桌面对账与报告导出流程后退出"
+    )
     args = parser.parse_args(argv)
     try:
         if args.self_test:
@@ -81,3 +83,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_gui(left=args.left, right=args.right, config=args.config)
     except Exception as exc:
         return _show_startup_error(exc, show_dialog=not (args.check_runtime or args.self_test))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

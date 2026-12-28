@@ -279,6 +279,8 @@ class TestDesktopWorkflows:
             ".[exe,fuzzy,duckdb]",
             "--check-runtime",
             "--self-test",
+            "& $cli.FullName gui --check-runtime",
+            "& $cli.FullName gui --self-test",
             "-WindowStyle Hidden",
             "--version",
             "gmv-recon",

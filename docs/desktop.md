@@ -47,7 +47,25 @@ shasum -a 256 -c --ignore-missing SHA256SUMS.txt
 recon-diff gui --left examples/gmv-recon/left.csv --right examples/gmv-recon/right.csv --config examples/gmv-recon/config.yaml
 ```
 
-`recon-diff gui --check-runtime` 检查图形运行环境（Tk 与打包资源）；`recon-diff gui --self-test`（打包桌面程序同样支持 `--self-test`）用内置夹具在真实 Tk 窗口里走通「双表对账 → 看板 → 归因 / 差异详情 → 过滤 → 复制 → 导出 → 打开报告 → 数据块对比 → 同位置数据块多方对账 → 基线对比 → 周报汇总 → 各模式三件套导出 → 生成模板」全流程；`--check-runtime` 与 `--self-test` 成功时退出码为 `0`。打包后的桌面程序同样支持 `--version`、`--left`、`--right`、`--config`、`--check-runtime` 与 `--self-test`。
+## 桌面自检
+
+安装 Python 包后可运行以下命令。两项检查都需要可用的图形显示，检查结束后自动退出。
+
+```shell
+recon-diff gui --check-runtime
+recon-diff gui --self-test
+```
+
+- `--check-runtime` 创建并关闭一个隐藏窗口，成功时显示 Tk 版本。
+- `--self-test` 在真实 Tk 窗口中使用内置合成样例，依次检查双表对账、看板与差异详情、筛选、复制、报告导出与打开、数据块对比、同位置多方对账、基线、周报及配置模板。自检在临时目录生成文件，在内存中核对复制内容。
+- 成功返回 `0`，完整自检在终端输出「桌面流程自检通过」。失败返回 `2`，终端显示具体原因。Linux 服务器可用 `xvfb-run -a recon-diff gui --self-test` 提供虚拟显示。
+
+独立桌面程序直接接受 `--check-runtime` 和 `--self-test`。例如 Windows PowerShell 可执行下面的命令查看自检退出码，失败时查看启动日志。常规启动支持 `--left`、`--right` 和 `--config`，可用 `--version` 查询版本。
+
+```powershell
+$check = Start-Process -FilePath .\recon-diff-0.5.0-windows-x86_64-gui.exe -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
+$check.ExitCode
+```
 
 ## 无黑框与控制台说明
 

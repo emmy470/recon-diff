@@ -59,7 +59,9 @@ Fuzzy key matching depends on `rapidfuzz`, which is included in `[dev]`; at runt
 
 Prefer not to install Python, or prefer a graphical workflow? Download the standalone build for your platform from [GitHub Releases](https://github.com/emmy470/recon-diff/releases) (Windows x64 `recon-diff-<version>-windows-x86_64-gui.exe`, Linux x64 `-linux-x86_64-gui.tar.gz`, macOS `-macos-arm64-gui.tar.gz` / `-macos-x86_64-gui.tar.gz`) and open it directly — the Windows build uses the GUI subsystem and **never opens a black console window**.
 
-The window is a single workspace: pick the left and right reports plus an optional config file → "开始对账" (Run reconciliation) → inspect the dashboard cards (diff items / added / removed / changed / total delta / explained ratio), the attribution conclusions and the diff list; select a diff row to see metrics, notes, and evidence JSON on the right → export the four report files or open the HTML report. You can also launch the same window from source with `recon-diff gui [--left ...] [--right ...] [--config ...]`; `recon-diff gui --check-runtime` and `--self-test` verify the runtime and the full GUI workflow.
+Run `recon-diff gui` to open the desktop workspace. Use `--left`, `--right` and `--config` to prefill paths. Click “开始对账” (Run reconciliation) to inspect the total delta, attributions and evidence for each difference, then export the four report files or open the HTML report.
+
+`recon-diff gui --check-runtime` checks Tk and prints its version. `recon-diff gui --self-test` runs the same reconciliation and export checks as the standalone desktop app using built-in examples. Both checks require a display and exit automatically with code `0` on success or `2` and a diagnostic on failure. [Desktop checks](docs/desktop.md#桌面自检)
 
 Platform requirements, SHA-256 verification, first-launch notes for Windows SmartScreen / macOS Gatekeeper, and building all three packages from source with `pip install ".[exe]"` plus `python scripts/build-desktop.py` are documented in [docs/desktop.md](docs/desktop.md) (Simplified Chinese).
 
