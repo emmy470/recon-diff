@@ -4,21 +4,21 @@
 
 ## 下载与校验
 
-从 [GitHub Releases](https://github.com/emmy470/recon-diff/releases) 下载对应平台的文件（以下以 `0.5.0` 为例，实际文件名随版本号变化）：
+从 [GitHub Releases](https://github.com/emmy470/recon-diff/releases) 下载对应平台的文件（以下以 `0.5.1` 为例，实际文件名随版本号变化）：
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| Windows 10 / 11 x64 | `recon-diff-0.5.0-windows-x86_64-gui.exe` | 双击打开图形界面，不弹控制台黑框 |
-| Windows 10 / 11 x64（命令行） | `recon-diff-0.5.0-windows-x86_64.exe` | 同一 Release 附带的控制台版，供批处理 / CI 使用 |
-| Linux x64 | `recon-diff-0.5.0-linux-x86_64-gui.tar.gz` | 解压得到可执行文件，需系统提供 Tk 运行库 |
-| macOS Apple Silicon | `recon-diff-0.5.0-macos-arm64-gui.tar.gz` | 解压得到 `recon-diff.app` |
-| macOS Intel | `recon-diff-0.5.0-macos-x86_64-gui.tar.gz` | 解压得到 `recon-diff.app` |
+| Windows 10 / 11 x64 | `recon-diff-0.5.1-windows-x86_64-gui.exe` | 双击打开图形界面，不弹控制台黑框 |
+| Windows 10 / 11 x64（命令行） | `recon-diff-0.5.1-windows-x86_64.exe` | 同一 Release 附带的控制台版，供批处理 / CI 使用 |
+| Linux x64 | `recon-diff-0.5.1-linux-x86_64-gui.tar.gz` | 解压得到可执行文件，需系统提供 Tk 运行库 |
+| macOS Apple Silicon | `recon-diff-0.5.1-macos-arm64-gui.tar.gz` | 解压得到 `recon-diff.app` |
+| macOS Intel | `recon-diff-0.5.1-macos-x86_64-gui.tar.gz` | 解压得到 `recon-diff.app` |
 
 同一 Release 附件还包含 `SHA256SUMS.txt`（汇总所有桌面产物的 SHA-256）。下载后建议校验：
 
 ```powershell
 # Windows PowerShell
-Get-FileHash .\recon-diff-0.5.0-windows-x86_64-gui.exe -Algorithm SHA256
+Get-FileHash .\recon-diff-0.5.1-windows-x86_64-gui.exe -Algorithm SHA256
 ```
 
 ```shell
@@ -31,7 +31,7 @@ shasum -a 256 -c --ignore-missing SHA256SUMS.txt
 
 ## 使用方法
 
-1. 双击 `recon-diff-0.5.0-windows-x86_64-gui.exe`（Windows）或 `recon-diff.app`（macOS）；Linux 解压后在终端执行一次 `./recon-diff-0.5.0-linux-x86_64-gui`（或创建桌面快捷方式）。
+1. 双击 `recon-diff-0.5.1-windows-x86_64-gui.exe`（Windows）或 `recon-diff.app`（macOS）；Linux 解压后在终端执行一次 `./recon-diff-0.5.1-linux-x86_64-gui`（或创建桌面快捷方式）。
 2. 在窗口顶部「对账模式」下拉框选择模式；模式切换后输入区只显示该模式所需字段：
    - **双表对比**（默认）：选择或填写左侧报表、右侧报表、配置文件（可选）、主键列与值列、容差、主键模式与引擎。CSV / TSV / XLSX 直接可选；Parquet 与 `.duckdb` / `.ddb` 也可选，数据库需填写表名或视图名。`左表数据块` / `右表数据块` 留空即可自动识别或沿用配置，也可显式填写 `auto` / `none` / 序号 / A1 坐标（如 `C3`），用于不从第 1 行、第 1 列开始放置数据的表格。
    - **多方对比**：在「参与方输入」填写 `NAME=路径`（多个用 `;` 分隔，或点「添加文件…」逐个添加），设置主键列与可选值列；勾选「按数据块对账（--by-block）」后，可填写数据块列覆盖（如 `F4=sku`、`F4=qty`，多个用 `;` 分隔），按相同坐标的数据块对齐比较；存在含数据但表头无效（空列名 / 重复列名）的区域时会弹窗报错并标明参与方、工作表与坐标，不再静默跳过。不勾选时可通过「数据块」指定单个参与方的数据块。
@@ -63,7 +63,7 @@ recon-diff gui --self-test
 独立桌面程序直接接受 `--check-runtime` 和 `--self-test`。例如 Windows PowerShell 可执行下面的命令查看自检退出码，失败时查看启动日志。常规启动支持 `--left`、`--right` 和 `--config`，可用 `--version` 查询版本。
 
 ```powershell
-$check = Start-Process -FilePath .\recon-diff-0.5.0-windows-x86_64-gui.exe -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
+$check = Start-Process -FilePath .\recon-diff-0.5.1-windows-x86_64-gui.exe -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
 $check.ExitCode
 ```
 
@@ -90,7 +90,7 @@ $check.ExitCode
 ### Linux
 
 - 仅提供 x86_64 版本，需要系统提供 Tk 8.6 运行库：Debian / Ubuntu 执行 `sudo apt-get install -y libtk8.6`，Fedora / RHEL 执行 `sudo dnf install -y tk`。
-- 无显示环境（服务器 / CI）可用 `xvfb-run -a ./recon-diff-0.5.0-linux-x86_64-gui --self-test` 做冒烟验证。
+- 无显示环境（服务器 / CI）可用 `xvfb-run -a ./recon-diff-0.5.1-linux-x86_64-gui --self-test` 做冒烟验证。
 
 ### 通用
 
@@ -142,3 +142,5 @@ python scripts/generate_logo.py
 1. 推送 annotated tag `vX.Y.Z`，`desktop-build.yml` 自动构建四目标并上传 artifact（含各平台 `SHA256SUMS-*.txt`）。
 2. 创建 GitHub Release（`publish.yml` 会把 wheel / sdist 发布到 PyPI 并附到 Release）。
 3. 在该 tag 的 `desktop-build.yml` 运行成功后，手动触发 [.github/workflows/attach-desktop-release.yml](../.github/workflows/attach-desktop-release.yml)，输入 `tag` 与该次构建的 `desktop_run`（运行 ID）：工作流校验 annotated tag、构建运行、artifact digest 与各平台清单，下载并汇总生成 `SHA256SUMS.txt`，上传全部桌面产物到 Release，再逐个核对附件的 digest 与大小。
+
+若只有 macOS 长时间未获运行器，可手动勾选 `skip_queued_macos`（默认关闭）。Windows、Linux 及两项 Ubuntu 复验必须全部成功。只跳过仍在排队或未分配运行器就被取消的 macOS 架构，构建失败仍会阻止上传。发布说明应列出实际可用的平台。四个目标全部成功后，用默认设置重新执行附件流程，补齐桌面包并更新校验清单。

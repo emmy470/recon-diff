@@ -13,13 +13,13 @@
 
 [![CI](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/recon-diff/actions/workflows/ci.yml?query=branch%3Amain)
 [![PyPI](https://img.shields.io/pypi/v/recon-diff.svg)](https://pypi.org/project/recon-diff/)
-[![Release](https://img.shields.io/github/v/release/emmy470/recon-diff)](https://github.com/emmy470/recon-diff/releases/tag/v0.5.0)
+[![Release](https://img.shields.io/github/v/release/emmy470/recon-diff)](https://github.com/emmy470/recon-diff/releases/tag/v0.5.1)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-20765C.svg)](https://github.com/emmy470/recon-diff/blob/main/LICENSE)
 
-> **开发状态：v0.5.0 已发布（PyPI 与 GitHub Release）。** 核心库、命令行、桌面图形界面与周期化对账可用：配置校验与 CSV / TSV / XLSX 读取（默认自动识别表格数据块，跳过前置空行、空列与标题 / 说明行）、Parquet 与 DuckDB 表 / 视图只读读取（`recon-diff[duckdb]`）、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、大文件精确流式引擎（`engine: auto | memory | stream` 或 `--stream/--no-stream`；fuzzy 与 XLSX 仍走内存路径）、归因引擎与全部 7 条规则（支持自定义规则插件）、四格式报告层（终端摘要、Markdown、单文件 HTML、Excel 差异工作簿与 `diff-result.json`）、`compare` / `explain` / `init` / `multi` / `baseline` / `weekly` / `batch` / `gui` 子命令与退出码 `0` / `1` / `2`、多方对账（含按同位置数据块对比）/ 基线对比 / 周报汇总 / 批量对账、Tkinter 多模式桌面工作区与 Windows / Linux / macOS 独立可执行程序（无需安装 Python、Windows 无黑框控制台）、5 组独立示例、20 组可复算的合成基准，以及复合型 GitHub Action（`compare` / `multi` / `baseline` / `weekly` / `batch` + Job Summary + 报告 artifact + PR 评论，逐项见[路线图](#路线图)）。
-> 安装：`pipx install recon-diff`（[PyPI 项目页](https://pypi.org/project/recon-diff/)）；需要 Parquet / DuckDB / 流式能力时安装 `pip install "recon-diff[duckdb]"`（pipx 可用 `pipx inject recon-diff duckdb`）；桌面版见 [docs/desktop.md](docs/desktop.md)；多方对账 / 基线对比 / 周报 / 数据块见 [docs/workflows.md](docs/workflows.md)；插件开发见 [docs/plugins.md](docs/plugins.md)；发布记录见 [GitHub Release v0.5.0](https://github.com/emmy470/recon-diff/releases/tag/v0.5.0)。
-> **v0.5.0 新增**：表格数据块智能识别与同位置多表对比（`--left-block` / `--right-block`、`multi --by-block`）、批量对账 `recon-diff batch`、自定义归因规则插件 API（`explain.plugins`）、多模式桌面端与支持 `command` 的 GitHub Action；详见 [docs/workflows.md](docs/workflows.md)、[docs/plugins.md](docs/plugins.md)、[docs/desktop.md](docs/desktop.md) 与 [docs/github-action.md](docs/github-action.md)。
+> **开发状态：v0.5.1 已发布（PyPI 与 GitHub Release）。** 核心库、命令行、桌面图形界面与周期化对账可用：配置校验与 CSV / TSV / XLSX 读取（默认自动识别表格数据块，跳过前置空行、空列与标题 / 说明行）、Parquet 与 DuckDB 表 / 视图只读读取（`recon-diff[duckdb]`）、主键归一化与 exact / fuzzy 匹配、容差比较与差异引擎、大文件精确流式引擎（`engine: auto | memory | stream` 或 `--stream/--no-stream`；fuzzy 与 XLSX 仍走内存路径）、归因引擎与全部 7 条规则（支持自定义规则插件）、四格式报告层（终端摘要、Markdown、单文件 HTML、Excel 差异工作簿与 `diff-result.json`）、`compare` / `explain` / `init` / `multi` / `baseline` / `weekly` / `batch` / `gui` 子命令与退出码 `0` / `1` / `2`、多方对账（含按同位置数据块对比）/ 基线对比 / 周报汇总 / 批量对账、Tkinter 多模式桌面工作区与 Windows / Linux / macOS 独立可执行程序（无需安装 Python、Windows 无黑框控制台）、5 组独立示例、20 组可复算的合成基准，以及复合型 GitHub Action（`compare` / `multi` / `baseline` / `weekly` / `batch` + Job Summary + 报告 artifact + PR 评论，逐项见[路线图](#路线图)）。
+> 安装：`pipx install recon-diff`（[PyPI 项目页](https://pypi.org/project/recon-diff/)）；需要 Parquet / DuckDB / 流式能力时安装 `pip install "recon-diff[duckdb]"`（pipx 可用 `pipx inject recon-diff duckdb`）；桌面版见 [docs/desktop.md](docs/desktop.md)；多方对账 / 基线对比 / 周报 / 数据块见 [docs/workflows.md](docs/workflows.md)；插件开发见 [docs/plugins.md](docs/plugins.md)；发布记录见 [GitHub Release v0.5.1](https://github.com/emmy470/recon-diff/releases/tag/v0.5.1)。
+> **v0.5.1** 修复 XLSX 同位置对账漏比，统一 CSV / TSV 跨引擎读取规则，并支持 `recon-diff gui --self-test`。使用 `pipx upgrade recon-diff` 升级。[更新日志](CHANGELOG.md)
 
 > 两张报表差 16 万，多数时候不是系统坏了，而是口径不同。
 > `recon-diff` 读两份 CSV / Excel，按主键对齐差异行，自动比对时间窗口、过滤条件、去重键、币种、舍入这些候选归因，30 秒给出一份「差异在哪 16 万、因为什么」的报告。
@@ -123,7 +123,9 @@ CSV / TSV 在三种引擎设置下共用表头识别和字段校验。即使导�
 
 v0.4 新增 `multi`、`baseline` 与 `weekly`：`multi` 用 `--input NAME=PATH` 传入 2 方及以上报表，按统一主键输出两两差异矩阵与「完全一致 / 部分缺失 / 值冲突」问题清单；`baseline` 用 `--previous` / `--current` 比较两份 `diff-result.json`，按稳定差异身份输出新增 / 已解决 / 持续差异与规则贡献变化（退出码 0 = 无新增差异、1 = 有新增差异）；`weekly` 用 `--input LABEL=PATH`（可重复）或 `--dir DIR` 汇总 2 份及以上 `diff-result.json` 快照，按相邻期输出新增 / 已解决 / 持续变化、最新一期新增明细、高频差异主键与归因规则累计（退出码 0 = 期间无新增差异、1 = 期间存在新增差异）。`--out DIR` 分别写出 `multi-report.*` / `multi-result.json`、`baseline-report.*` / `baseline-result.json` 与 `weekly-report.*` / `weekly-result.json`。完整用法、口径与退出码见 [docs/workflows.md](docs/workflows.md)。
 
-v0.5 新增表格数据块智能识别：XLSX / CSV / TSV 默认自动跳过前置空行、空列与标题 / 说明行，定位首个数据块并记录绝对坐标（如 `B4`）；`compare` 用 `--left-block` / `--right-block`（或 `left.block` / `right.block`）选择 `auto` / `none` / 序号 / A1 坐标；`multi --by-block` 按相同坐标对齐各参与方的数据块，用 `--block-key F4=sku` / `--block-value F4=qty` 按块覆盖列，未对齐块单独列出。示例见 [examples/blocks-recon](examples/blocks-recon/README.md)。v0.5.1 修复同位置对账漏比：含数据但表头无效（空列名 / 重复列名）的区域会以退出码 `2` 报错，并定位到参与方、工作表与数据块坐标，不再静默跳过。同版本新增 `recon-diff batch`：用一份 YAML 定义多个 `compare` / `multi` 任务，逐任务执行并输出 `batch-report.md` / `batch-report.html` / `batch-result.json`，默认继续执行并汇总失败项，`--fail-fast` 时跳过剩余任务。同版本新增自定义归因规则插件 API：第三方包通过 `recon_diff.rules` entry point 暴露规则，配置中用 `explain.plugins` 显式启用并在 `explain.rules` 中选用，与内置规则共用排序、认领去重、`top_k`、解释率与残差口径，默认不加载任何第三方插件；协议、示例与开发步骤见 [docs/plugins.md](docs/plugins.md)。同版本还扩展了 GitHub Action 与桌面端：Action 通过 `command` 支持 `multi` / `baseline` / `weekly` / `batch` 并暴露数据块输入（`left_block` / `right_block` / `blocks` / `by_block` / `block_key` / `block_value`）；桌面端新增「对账模式」切换（双表 / 多方 / 基线 / 周报）、双表数据块选择、多方按同位置数据块对账、报告正文标签页与各模式三件套导出，`--self-test` 覆盖上述流程。用法见 [docs/github-action.md](docs/github-action.md) 与 [docs/desktop.md](docs/desktop.md)。
+v0.5 新增表格数据块智能识别：XLSX / CSV / TSV 默认自动跳过前置空行、空列与标题 / 说明行，定位首个数据块并记录绝对坐标（如 `B4`）；`compare` 用 `--left-block` / `--right-block`（或 `left.block` / `right.block`）选择 `auto` / `none` / 序号 / A1 坐标；`multi --by-block` 按相同坐标对齐各参与方的数据块，用 `--block-key F4=sku` / `--block-value F4=qty` 按块覆盖列，未对齐块单独列出。示例见 [examples/blocks-recon](examples/blocks-recon/README.md)。v0.5.1 修复同位置对账漏比：含数据但表头无效（空列名 / 重复列名）的区域会以退出码 `2` 报错，并定位到参与方、工作表与数据块坐标。
+
+v0.5.0 新增 `recon-diff batch`：用一份 YAML 定义多个 `compare` / `multi` 任务，逐任务执行并输出 `batch-report.md` / `batch-report.html` / `batch-result.json`，默认继续执行并汇总失败项，`--fail-fast` 时跳过剩余任务。v0.5.0 还支持自定义归因规则插件 API：第三方包通过 `recon_diff.rules` entry point 暴露规则，配置中用 `explain.plugins` 显式启用并在 `explain.rules` 中选用，与内置规则共用排序、认领去重、`top_k`、解释率与残差口径，默认不加载任何第三方插件；协议、示例与开发步骤见 [docs/plugins.md](docs/plugins.md)。同版本还扩展了 GitHub Action 与桌面端：Action 通过 `command` 支持 `multi` / `baseline` / `weekly` / `batch` 并暴露数据块输入（`left_block` / `right_block` / `blocks` / `by_block` / `block_key` / `block_value`）；桌面端新增「对账模式」切换（双表 / 多方 / 基线 / 周报）、双表数据块选择、多方按同位置数据块对账、报告正文标签页与各模式三件套导出，`--self-test` 覆盖上述流程。用法见 [docs/github-action.md](docs/github-action.md) 与 [docs/desktop.md](docs/desktop.md)。
 
 ## 归因规则
 
@@ -253,7 +255,7 @@ permissions:
 steps:
   - uses: actions/checkout@v4
   - id: recon
-    uses: emmy470/recon-diff@v0.5.0
+    uses: emmy470/recon-diff@v0.5.1
     with:
       left: exports/bi_orders.csv
       right: exports/ads_orders.csv
@@ -348,6 +350,13 @@ steps:
 - [x] D28 多模式桌面端与 GitHub Action：Action `command` 支持 `multi` / `baseline` / `weekly` / `batch` 与数据块选项；桌面端新增模式切换、数据块选择、多方按同位置数据块对账、基线 / 周报与三件套导出，`--self-test` 覆盖新流程
 - [x] 版本号 `0.5.0`、tag `v0.5.0`、PyPI 与 GitHub Release，同步上传三平台桌面产物与 `SHA256SUMS.txt`（D29）
 
+**v0.5.1（已发布）**
+
+- [x] D30 修复 XLSX 同位置对账漏比，定位参与方、工作表、坐标及表头错误。
+- [x] D31 统一内存、流式和自动模式的 CSV / TSV 表头与记录读取规则。
+- [x] D32 通过 `recon-diff gui --self-test` 自检桌面对账与导出。
+- [x] D33 在 PyPI 与 GitHub Release 发布 `v0.5.1`。
+
 ## 许可、贡献与文档
 
 - 许可证：[Apache-2.0](LICENSE)
@@ -366,7 +375,7 @@ steps:
 - 示例五（自定义归因规则插件）：[examples/plugin-rule/README.md](examples/plugin-rule/README.md)
 - 合成对账基准：[examples/benchmarks/README.md](examples/benchmarks/README.md)
 - PyPI：[pypi.org/project/recon-diff](https://pypi.org/project/recon-diff/)
-- GitHub Release：[v0.5.0](https://github.com/emmy470/recon-diff/releases/tag/v0.5.0)（历史版本：[v0.4.0](https://github.com/emmy470/recon-diff/releases/tag/v0.4.0)、[v0.3.0](https://github.com/emmy470/recon-diff/releases/tag/v0.3.0)、[v0.2.0](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0)、[v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0)）
+- GitHub Release：[v0.5.1](https://github.com/emmy470/recon-diff/releases/tag/v0.5.1)（历史版本：[v0.5.0](https://github.com/emmy470/recon-diff/releases/tag/v0.5.0)、[v0.4.0](https://github.com/emmy470/recon-diff/releases/tag/v0.4.0)、[v0.3.0](https://github.com/emmy470/recon-diff/releases/tag/v0.3.0)、[v0.2.0](https://github.com/emmy470/recon-diff/releases/tag/v0.2.0)、[v0.1.0](https://github.com/emmy470/recon-diff/releases/tag/v0.1.0)）
 - 更新日志：[CHANGELOG.md](CHANGELOG.md)
 - GitHub Action 使用指南：[docs/github-action.md](docs/github-action.md)
 - 中文长文（两张报表为什么对不上）：[docs/articles/why-reports-disagree.zh.md](docs/articles/why-reports-disagree.zh.md)
