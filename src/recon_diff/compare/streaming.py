@@ -316,14 +316,14 @@ def _make_row_ref(
 
 
 def _table_stub(source: _Source, *, total_rows: int) -> LoadedTable:
+    frame = pd.DataFrame(columns=list(source.columns))
+    if isinstance(source, CSVStreamSource):
+        return LoadedTable.from_csv(source, frame, total_rows=total_rows)
     return LoadedTable(
-        frame=pd.DataFrame(columns=list(source.columns)),
+        frame=frame,
         columns=list(source.columns),
         path=str(source.path),
         format=source.format,
-        encoding=getattr(source, "encoding", None),
-        delimiter=getattr(source, "delimiter", None),
-        bom=bool(getattr(source, "bom", False)),
         table=source.table,
         total_rows=total_rows,
     )
@@ -339,12 +339,14 @@ def stream_compare(options: CompareOptions) -> CompareRun:
         table=options.left_source_table,
         encoding=options.left_encoding,
         delimiter=options.left_delimiter,
+        block=options.left_block,
     )
     right_source = open_stream_source(
         options.right_file,
         table=options.right_source_table,
         encoding=options.right_encoding,
         delimiter=options.right_delimiter,
+        block=options.right_block,
     )
     left_columns = list(left_source.columns)
     right_columns = list(right_source.columns)

@@ -38,7 +38,7 @@
 |---|---|
 | `memory` | 使用 pandas 将两侧数据读入内存后比较；支持 exact / fuzzy 与全部输入格式（CSV / TSV / XLSX / Parquet / DuckDB 表或视图） |
 | `stream` | 分块读取两侧数据并暂存到临时 DuckDB，按归一化主键排序后归并比较；支持 CSV / TSV / Parquet / DuckDB 表或视图，**仅支持 exact 主键**；`fuzzy` 会报 `ConfigError`，`.xlsx` 会报 `InputError` 并提示改用内存引擎；未安装 `duckdb` 时提示 `pip install "recon-diff[duckdb]"` |
-| `auto` | 默认值：当主键为 `exact`、两侧文件后缀均为可流式类型（`.csv` / `.tsv` / `.parquet` / `.duckdb` / `.ddb`）、两文件合计大小 ≥ 32 MiB 且可导入 `duckdb` 时自动使用 `stream`；否则使用 `memory`（未安装 `duckdb` 时自动回退，不报错） |
+| `auto` | 主键为 `exact`、两侧文件均为可流式类型（`.csv` / `.tsv` / `.parquet` / `.duckdb` / `.ddb`）、两侧 `block` 均为 `auto`、文件合计 ≥ 32 MiB 且可导入 `duckdb` 时使用 `stream`，其余情况使用 `memory` |
 
 - 流式引擎不要求两张全表同时留在内存中，但差异清单、归因与报告仍会完整生成；临时 DuckDB 文件位于系统临时目录，对账结束即清理。
 - 流式路径与内存路径保持同一套结果语义：主键归一化、重复键配对、容差 / 空值 / 舍入、`item_id` 排序、双侧画像、总金额与差额口径一致；`diff-result.json` 的 `schema_version` 仍为 `1`。
@@ -69,10 +69,11 @@
 
 - 所有单元格按**字符串**读入，不做隐式数值或日期转换；空单元格保留为空字符串 `""`。
 - 列名去除首尾空白与 BOM；空列名、`Unnamed: N` 形式的占位列名、以及重复列名都会直接报 `InputError`。
-- 默认启用数据块识别（`block: auto`）：跳过前置空行、单格标题 / 说明行与前置空列，把占满表格宽度的第一行作为表头；CSV / TSV 只支持单个数据块，无法像 Excel 那样按空列切分左右多个块，块坐标由表头所在记录行与首个非空列换算。
-- 表头之后每条记录的字段数必须与表头列数一致：字段多于表头（原本会被 pandas 静默错位）或少于表头（原本会被补空值）都报 `InputError` 并指出行号；`block: none` 时退回旧行为（文件第一行即表头）。
+- CSV / TSV 按一个数据块读取。`block: auto` 跳过前置空行和单格标题（含用分隔符补齐的标题），取首条至少有两个非空字段的记录作表头。单列表取首条含内容的记录作表头。`block: none` 直接使用首条非空记录作表头，保留全部列。
+- 内存和流式读取都按表头的原始宽度逐条校验，再裁掉左右全空列。若空列名下出现数据，或记录字段数与表头宽度不同，程序报 `InputError` 并指出文件行号。流式引擎按批处理数据行。
+- 块坐标按逻辑记录计行，引号内换行属于同一条记录。字段数错误按原文件的物理行号定位。可用 [B4 示例](../examples/blocks-recon/README.md)验证。
 - 自动编码探测顺序：UTF-8 BOM → `utf-8-sig`；UTF-16 BOM → `utf-16`；严格 UTF-8 可解码 → `utf-8`；GB18030 可解码（兼容 GBK / GB2312）→ `gb18030`；否则报错并要求显式指定 `encoding`。
-- 自动分隔符：`.tsv` 默认制表符，`.csv` 默认逗号；随后在前 50 个非空行里对 `,`、`\t`、`;`、`|` 取单行最大出现次数，出现次数严格更多的候选会覆盖默认值（打平则保留默认值），因此前置标题行不再干扰分隔符判断。
+- `.tsv` 默认用制表符，`.csv` 默认用逗号。程序在开头 65,536 个字符的前 50 个非空行中统计引号外的 `,`、`\t`、`;`、`|`。仅当其他候选的单行最大出现次数更多时才替换默认分隔符。
 
 ### 3.2 XLSX 读取约定
 
@@ -100,7 +101,7 @@
 4. 读取元信息 `LoadedTable.meta()["block"]` 记录 `index` / `count` / `anchor` / `start_row` / `start_column` / `end_row` / `end_column`；`block: none` 或 Parquet / DuckDB 输入时为 `null`。
 5. 显式指定序号或坐标找不到对应数据块时，以退出码 `2` 报错并列出可用数据块坐标。
 
-`compare` 用 `--left-block` / `--right-block`（或配置 `left.block` / `right.block`）分别选择两侧数据块；`multi` 用 `--block NAME=VALUE` 为单个参与方选择数据块，或使用 `--by-block` 按同位置数据块对齐（见 [workflows.md](workflows.md) 第 4 节）。非 `auto` 的块选择不会启用流式引擎，显式 `--stream` 会报错并提示改用 `--no-stream`。
+`compare` 用 `--left-block` / `--right-block`（或配置 `left.block` / `right.block`）分别选择两侧数据块。显式 `--stream` 支持 CSV / TSV 两侧分别指定 `auto` 或 `none`。序号或坐标选择需要 `--no-stream` 或自动回退到内存引擎。`multi` 用 `--block NAME=VALUE` 为单个参与方选择数据块，或使用 `--by-block` 按同位置数据块对齐，见 [workflows.md](workflows.md) 第 4 节。
 
 含数据但表头校验失败的候选区域会记录坐标、原因与是否含数据；`multi --by-block` 遇到这类区域时以退出码 `2` 报错并标明参与方、工作表与坐标，避免只比较其余有效块而漏比。显式用 `--block` 选择有效单块时仍可按单块独立对账。
 

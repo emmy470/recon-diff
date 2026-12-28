@@ -111,6 +111,10 @@ Real-world reports do not always start at row 1, column 1: there may be title or
 
 ### 4.1 Detection rules
 
+CSV and TSV each contain one block. Both engines use the same reader for single-cell titles, delimiter-padded titles, empty outer columns and quoted line breaks. Both headers in the [CSV and TSV example](../examples/blocks-recon/README.md) start at `B4`.
+
+For XLSX, detection works across multiple blocks in a sheet.
+
 - Contiguous non-empty regions separated by whole blank rows or whole blank columns are treated as separate data blocks; a single-cell title or note region is not a data block.
 - Title / note rows at the top of a block that do not span the table width are skipped, and the first row within the top 8 non-empty rows whose span is ≥ 90% of the widest row becomes the header.
 - Block coordinates are 1-based absolute Excel coordinates: `anchor` is the header row + start column (for example `B4`), and metadata also records `start_row` / `start_column` / `end_row` / `end_column`, `index`, and `count`.
@@ -131,7 +135,7 @@ recon-diff compare `
 
 - Use `--left-block` / `--right-block` on the command line or `left.block` / `right.block` in the config file; CLI options win. Values are the same `auto` / `none` / index / A1 coordinate.
 - With the default `auto`, title rows and leading blank columns are skipped and the first data block is read; legacy files that start at A1 with a header on row 1 produce identical results.
-- Index or coordinate selection uses the in-memory engine: a non-`auto` block selector disables automatic streaming, and explicit `--stream` fails with exit code `2` and suggests `--no-stream`. Parquet / DuckDB inputs do not accept a block index or coordinate.
+- With `--stream` you can set `auto` or `none` independently for each CSV / TSV input. Index or coordinate selection requires the in-memory engine and returns exit code `2` with explicit `--stream`. Parquet and DuckDB inputs accept `auto` and `none` only.
 
 ### 4.3 `multi`: cross-check same-position blocks
 

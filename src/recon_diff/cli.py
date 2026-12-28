@@ -262,14 +262,14 @@ def compare(
         str | None,
         typer.Option(
             "--left-block",
-            help="左侧 XLSX/CSV 数据块：auto（默认）/ none / 序号 / A1 坐标（如 C3）。",
+            help="左侧 XLSX/CSV/TSV 数据块，支持 auto（默认）、none、序号或 A1 坐标（如 C3）。",
         ),
     ] = None,
     right_block: Annotated[
         str | None,
         typer.Option(
             "--right-block",
-            help="右侧 XLSX/CSV 数据块：auto（默认）/ none / 序号 / A1 坐标（如 C3）。",
+            help="右侧 XLSX/CSV/TSV 数据块，支持 auto（默认）、none、序号或 A1 坐标（如 C3）。",
         ),
     ] = None,
     stream: Annotated[
