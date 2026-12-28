@@ -21,6 +21,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from openpyxl.utils import get_column_letter
+
 from recon_diff.errors import InputError
 
 PARQUET_SUFFIXES: tuple[str, ...] = (".parquet",)
@@ -505,9 +507,14 @@ def open_csv_source(
     header_row, header = _csv_header(path, enc, delimiter, detect_block=detect_block)
     occupied = [index for index, cell in enumerate(header) if cell.strip()]
     start, stop = (occupied[0], occupied[-1] + 1) if detect_block and occupied else (0, len(header))
+    try:
+        columns = clean_columns(header[start:stop], path)
+    except InputError as exc:
+        anchor = f"{get_column_letter(start + 1)}{header_row}"
+        raise InputError(f"表头 {anchor}：{exc.message}", path=str(path)) from exc
     return CSVStreamSource(
         path=path,
-        columns=clean_columns(header[start:stop], path),
+        columns=columns,
         format="tsv" if path.suffix.lower() == ".tsv" else "csv",
         encoding=enc,
         delimiter=delimiter,

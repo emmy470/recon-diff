@@ -61,6 +61,12 @@ macOS / Linux 将最后两行换成 `source .venv/bin/activate`、`pip install -
 
 运行 `recon-diff gui` 打开桌面工作区，也可用 `--left`、`--right` 和 `--config` 预填报表与配置。点击「开始对账」后可查看差异金额、归因和逐项证据，再选择「导出四件套…」或「打开 HTML 报告」。
 
+**开发版（`main`，尚未包含在 v0.5.1 中）**：双表或多方模式下，选一份文件就能点「表格预览」，不用先填主键。切换工作表即可查看数据块范围、列名、行数、样本和异常位置。用源码安装后，在仓库根目录试用[日报示例](examples/blocks-recon/README.md)：
+
+```shell
+recon-diff gui --left examples/blocks-recon/left.xlsx --right examples/blocks-recon/right.xlsx
+```
+
 `recon-diff gui --check-runtime` 检查 Tk 环境并显示版本。`recon-diff gui --self-test` 使用内置样例运行与独立桌面版相同的对账和导出流程。两项检查都需要图形显示，成功后自动退出并返回 `0`，失败返回 `2` 并提示原因。[桌面自检说明](docs/desktop.md#桌面自检)
 
 各平台运行要求、SHA-256 校验、Windows SmartScreen / macOS Gatekeeper 首次打开说明、以及用 `pip install ".[exe]"` + `python scripts/build-desktop.py` 从源码打三平台安装包，见 [docs/desktop.md](docs/desktop.md)。
@@ -356,6 +362,13 @@ steps:
 - [x] D31 统一内存、流式和自动模式的 CSV / TSV 表头与记录读取规则。
 - [x] D32 通过 `recon-diff gui --self-test` 自检桌面对账与导出。
 - [x] D33 在 PyPI 与 GitHub Release 发布 `v0.5.1`。
+
+**v0.6.0（开发中）**
+
+- [x] D34 [桌面表格预览](docs/desktop.md#表格预览)：切换工作表，查看正式对账读取器识别的各数据块及异常原因。
+- [ ] D35 点选数据块、主键和值列，运行前检查各方是否对齐。
+- [ ] D36 在桌面运行批量任务并查看逐项报告。
+- [ ] D37 完成兼容性与三平台验证，发布 `v0.6.0`。
 
 ## 许可、贡献与文档
 

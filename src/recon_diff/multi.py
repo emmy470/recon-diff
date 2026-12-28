@@ -276,9 +276,10 @@ def parse_multi_inputs(
     tables: Sequence[str] = (),
     sheets: Sequence[str] = (),
     blocks: Sequence[str] = (),
+    allow_single: bool = False,
 ) -> list[MultiInput]:
     """解析 ``--input NAME=PATH``（可简写 PATH）以及 ``--table`` / ``--sheet`` / ``--block`` 覆盖。"""
-    if len(inputs) < 2:
+    if len(inputs) < (1 if allow_single else 2):
         raise ConfigError("multi 至少需要 2 个 --input（格式 NAME=PATH，可重复）")
     parsed: list[MultiInput] = []
     names: set[str] = set()
@@ -791,9 +792,7 @@ def run_multi_blocks(
             table=item.table,
             sheet=item.sheet,
         )
-        blocking = [
-            invalid for invalid in loaded.invalid_blocks if invalid.has_data or not loaded.tables
-        ]
+        blocking = loaded.blocking_invalid_blocks
         for invalid in blocking:
             sheet_part = f"工作表 '{loaded.sheet}'" if loaded.sheet else "当前输入"
             invalid_messages.append(

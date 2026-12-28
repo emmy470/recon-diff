@@ -722,10 +722,10 @@ def gui(
         bool, typer.Option("--check-runtime", help="检查 Tk 图形环境并显示版本后退出。")
     ] = False,
     self_test: Annotated[
-        bool, typer.Option("--self-test", help="用内置样例自检桌面对账与报告导出流程后退出。")
+        bool, typer.Option("--self-test", help="用内置样例自检桌面预览、对账与报告导出后退出。")
     ] = False,
 ) -> None:
-    """打开桌面可视化界面或运行自检（需要 Tkinter 和图形显示）。"""
+    """打开桌面可视化界面或运行自检（需要 Tkinter 和图形显示）。预填左右表时，无配置先预览，有配置直接对账。"""
     if self_test:
         try:
             from recon_diff.desktop_selftest import run_gui_self_test

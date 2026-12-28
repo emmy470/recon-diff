@@ -52,12 +52,16 @@ from recon_diff.gui_model import (
     filter_items,
     item_detail,
     multi_markdown,
+    multi_source_paths,
+    preview_tables,
     summarize_baseline,
     summarize_multi,
     summarize_weekly,
     weekly_markdown,
+    without_block_specs,
     write_template,
 )
+from recon_diff.gui_preview import SAMPLE_COLUMNS, SAMPLE_ROWS, BlockPreview
 from recon_diff.multi import MultiBlockResult, MultiResult
 from recon_diff.report import ReportView
 from recon_diff.report.common import ReportItem
@@ -104,6 +108,7 @@ MODE_RUN_LABELS: dict[str, str] = {
     "weekly": "生成周报  F5",
 }
 MODE_RUNNING_TEXT: dict[str, str] = {
+    "preview": "正在识别工作表和数据块…",
     "compare": "正在对账…",
     "multi": "正在多方对账…",
     "baseline": "正在对比基线…",
@@ -231,6 +236,14 @@ class ReconDiffApp:
         self._future: Future[object] | None = None
         self._started_at = 0.0
         self._initial_run_id: str | None = None
+        self._preview_open = False
+        self._preview_dirty = False
+        self._preview_timer: str | None = None
+        self._preview_focus = ""
+        self._preview_entries: dict[str, BlockPreview] = {}
+        self._compare_sheets: dict[str, str] = {}
+        self._multi_sheets: dict[str, str] = {}
+        self._multi_paths: dict[str, Path] = {}
         self._scale = max(1.0, self.root.winfo_fpixels("1i") / 96)
         self._icon_image = _set_window_icon(root)
         self._family = _pick_family(root)
@@ -239,6 +252,10 @@ class ReconDiffApp:
         self.left_var = tk.StringVar(root, value=str(left) if left else "")
         self.right_var = tk.StringVar(root, value=str(right) if right else "")
         self.config_var = tk.StringVar(root, value=str(config) if config else "")
+        self._source_files = {
+            str(variable): Path(variable.get().strip()) if variable.get().strip() else None
+            for variable in (self.left_var, self.right_var, self.config_var)
+        }
         self.key_var = tk.StringVar(root)
         self.value_var = tk.StringVar(root)
         self.abs_var = tk.StringVar(root)
@@ -263,6 +280,11 @@ class ReconDiffApp:
         self.weekly_inputs_var = tk.StringVar(root)
         self.weekly_dir_var = tk.StringVar(root)
         self.mode_hint_var = tk.StringVar(root, value=MODE_HINTS["compare"])
+        self.source_hint_var = tk.StringVar(root)
+        self.preview_count_var = tk.StringVar(root)
+        self.preview_title_var = tk.StringVar(root)
+        self.preview_note_var = tk.StringVar(root)
+        self.preview_columns_var = tk.StringVar(root)
         self.trim_var = tk.BooleanVar(root, value=False)
         self.case_var = tk.BooleanVar(root, value=False)
         self.width_var = tk.BooleanVar(root, value=False)
@@ -281,12 +303,26 @@ class ReconDiffApp:
 
         self._build()
         self._apply_mode()
+        for variable in (
+            self.left_var,
+            self.right_var,
+            self.config_var,
+            self.left_table_var,
+            self.right_table_var,
+            self.left_block_var,
+            self.right_block_var,
+            self.multi_inputs_var,
+            self.multi_blocks_var,
+            self.multi_by_block_var,
+        ):
+            variable.trace_add("write", self._on_source_change)
         self.search_var.trace_add("write", self._on_item_filter_changed)
         self.kind_filter_var.trace_add("write", self._on_item_filter_changed)
         self.root.protocol("WM_DELETE_WINDOW", self._close)
         self.root.bind("<Destroy>", self._on_destroy, add="+")
         if self.left_var.get().strip() and self.right_var.get().strip():
-            self._initial_run_id = self.root.after(150, self.run_compare)
+            initial = self.run_compare if self.config_var.get().strip() else self.toggle_preview
+            self._initial_run_id = self.root.after(150, initial)
 
     def _px(self, value: int) -> int:
         return round(value * self._scale)
@@ -309,6 +345,7 @@ class ReconDiffApp:
         self._build_inputs(outer)
         self._build_dashboard(outer)
         self._build_results(outer)
+        self._build_preview(outer)
         self._build_footer(outer)
         self.root.bind("<F5>", lambda _event: self.run_current())
         self.root.bind("<Control-Return>", lambda _event: self.run_current())
@@ -719,13 +756,16 @@ class ReconDiffApp:
         action_row.columnconfigure(0, weight=1)
         ttk.Label(
             action_row,
-            text="本地离线运行 · 结果不发起任何网络请求",
+            textvariable=self.source_hint_var,
+            width=1,
             style="Muted.Panel.TLabel",
-        ).grid(row=0, column=0, sticky="w")
+        ).grid(row=0, column=0, sticky="ew")
+        self.preview_button = ttk.Button(action_row, text="表格预览", command=self.toggle_preview)
+        self.preview_button.grid(row=0, column=1, padx=self._px(8))
         self.run_button = ttk.Button(
             action_row, text="开始对账  F5", command=self.run_current, style="Accent.TButton"
         )
-        self.run_button.grid(row=0, column=1, sticky="e")
+        self.run_button.grid(row=0, column=2, sticky="e")
 
         self._mode_frames: dict[str, ttk.Frame] = {
             "compare": self.compare_frame,
@@ -736,6 +776,7 @@ class ReconDiffApp:
 
     def _build_dashboard(self, outer: ttk.Frame) -> None:
         dashboard = ttk.Frame(outer, padding=(self._px(12), self._px(8)), style="Panel.TFrame")
+        self.dashboard_frame = dashboard
         dashboard.grid(row=2, column=0, sticky="ew", pady=(0, self._px(8)))
         dashboard.columnconfigure(0, weight=1)
 
@@ -800,6 +841,76 @@ class ReconDiffApp:
             dashboard, textvariable=self.health_var, style="Muted.Panel.TLabel"
         )
         self.health_label.grid(row=3, column=0, sticky="ew", pady=(self._px(5), 0))
+
+    def _build_preview(self, outer: ttk.Frame) -> None:
+        panel = self.preview_frame = ttk.Frame(outer)
+        panel.columnconfigure(0, weight=4, uniform="preview")
+        panel.columnconfigure(1, weight=6, uniform="preview")
+        panel.rowconfigure(0, weight=1)
+        regions = ttk.Frame(panel, style="Panel.TFrame", padding=self._px(10))
+        regions.grid(row=0, column=0, sticky="nsew", padx=(0, self._px(8)))
+        regions.columnconfigure(0, weight=1)
+        regions.rowconfigure(1, weight=1)
+        header = ttk.Frame(regions, style="Panel.TFrame")
+        header.grid(row=0, column=0, sticky="ew", pady=(0, self._px(8)))
+        ttk.Label(header, text="数据块", style="DetailTitle.Panel.TLabel").pack(side=tk.LEFT)
+        ttk.Button(header, text="刷新", command=self.refresh_preview).pack(side=tk.RIGHT)
+        ttk.Label(header, textvariable=self.preview_count_var, style="Muted.Panel.TLabel").pack(
+            side=tk.LEFT, padx=self._px(10)
+        )
+        self.preview_tree = self._tree(
+            regions,
+            1,
+            "browse",
+            [
+                ("name", "来源", 64, "w"),
+                ("sheet", "工作表", 72, "w"),
+                ("area", "范围", 94, "w"),
+                ("rows", "数据行", 62, "e"),
+                ("status", "状态", 56, "center"),
+            ],
+            height=6,
+        )
+        self.preview_tree.tag_configure("error", foreground=NEGATIVE_COLOR, background="#fff1ee")
+        self.preview_tree.tag_configure("selected", foreground=ACCENT, background=TINT)
+        self.preview_tree.bind("<<TreeviewSelect>>", self._show_preview_block)
+        ttk.Label(
+            regions,
+            text="单击只预览。「当前」为对账所用的数据块。",
+            style="Muted.Panel.TLabel",
+        ).grid(row=2, column=0, sticky="w", pady=(self._px(6), 0))
+
+        detail = ttk.Frame(panel, style="Panel.TFrame", padding=self._px(10))
+        detail.grid(row=0, column=1, sticky="nsew")
+        detail.columnconfigure(0, weight=1)
+        detail.rowconfigure(3, weight=1)
+        toolbar = ttk.Frame(detail, style="Panel.TFrame")
+        toolbar.grid(row=0, column=0, sticky="ew")
+        toolbar.columnconfigure(0, weight=1)
+        ttk.Label(
+            toolbar, textvariable=self.preview_title_var, style="DetailTitle.Panel.TLabel", width=1
+        ).grid(row=0, column=0, sticky="ew")
+        ttk.Label(toolbar, text="工作表", style="Muted.Panel.TLabel").grid(
+            row=0, column=1, padx=self._px(6)
+        )
+        self.preview_sheet_box = ttk.Combobox(toolbar, state="disabled", width=16)
+        self.preview_sheet_box.grid(row=0, column=2)
+        self.preview_sheet_box.bind("<<ComboboxSelected>>", self._change_preview_sheet)
+        self.preview_note = ttk.Label(
+            detail, textvariable=self.preview_note_var, style="Panel.TLabel", width=1
+        )
+        self.preview_note.grid(row=1, column=0, sticky="ew", pady=self._px(7))
+        self.preview_note.bind(
+            "<Configure>",
+            lambda event: self.preview_note.configure(wraplength=max(200, event.width)),
+        )
+        columns = ttk.Frame(detail, style="Panel.TFrame")
+        columns.grid(row=2, column=0, sticky="ew", pady=(0, self._px(7)))
+        ttk.Label(columns, text="列名", style="Muted.Panel.TLabel").pack(side=tk.LEFT)
+        ttk.Entry(columns, textvariable=self.preview_columns_var, state="readonly").pack(
+            side=tk.LEFT, fill=tk.X, expand=True, padx=(self._px(6), 0)
+        )
+        self.preview_data = self._tree(detail, 3, "browse", (), height=SAMPLE_ROWS)
 
     def _build_results(self, outer: ttk.Frame) -> None:
         self.panes = ttk.Panedwindow(outer, orient=tk.HORIZONTAL)
@@ -1200,6 +1311,217 @@ class ReconDiffApp:
         self.status_var.set(f"已生成配置模板：{target}")
         messagebox.showinfo("已生成配置模板", f"配置模板已写入\n{target}", parent=self.root)
 
+    def _update_source_hint(self) -> None:
+        sheets = self._multi_sheets if self._mode == "multi" else self._compare_sheets
+        if self._mode in ("compare", "multi") and sheets:
+            self.source_hint_var.set(
+                "已切换工作表 · "
+                + "  /  ".join(f"{name}：{sheet}" for name, sheet in sheets.items())
+            )
+        else:
+            self.source_hint_var.set("本地离线运行 · 结果不发起任何网络请求")
+
+    def _on_source_change(self, variable: str, *_args: str) -> None:
+        self._cancel_initial_run()
+        if variable == str(self.multi_inputs_var):
+            with contextlib.suppress(ReconError):
+                paths = multi_source_paths(self.multi_inputs_var.get())
+                changed = {
+                    name for name, path in self._multi_paths.items() if paths.get(name) != path
+                }
+                for name, path in paths.items():
+                    if self._multi_paths.get(name) != path:
+                        self._preview_focus = name
+                        break
+                self._multi_paths = paths
+                for name in changed:
+                    self._multi_sheets.pop(name, None)
+                if changed and self.multi_blocks_var.get():
+                    self.multi_blocks_var.set(
+                        without_block_specs(self.multi_blocks_var.get(), changed)
+                    )
+        else:
+            file_changed = False
+            if variable in self._source_files:
+                raw = str(self.root.getvar(variable)).strip()
+                current = Path(raw) if raw else None
+                previous = self._source_files[variable]
+                self._source_files[variable] = current
+                if previous != current:
+                    if variable == str(self.config_var):
+                        self._compare_sheets.clear()
+                    file_changed = previous is not None
+            for name, path_var, table, block in (
+                ("左表", self.left_var, self.left_table_var, self.left_block_var),
+                ("右表", self.right_var, self.right_table_var, self.right_block_var),
+            ):
+                if variable in (str(path_var), str(table), str(block)):
+                    self._preview_focus = name
+                if variable == str(path_var) and file_changed:
+                    self._compare_sheets.pop(name, None)
+                    if block.get():
+                        block.set("")
+                    if table.get():
+                        table.set("")
+        self._update_source_hint()
+        if self._preview_open:
+            self.refresh_preview(defer=True)
+
+    def _change_preview_sheet(self, _event: object | None = None) -> None:
+        entry = self._preview_entries.get(self.preview_tree.focus())
+        sheet = self.preview_sheet_box.get()
+        if entry is None or sheet not in entry.sheets or sheet == entry.sheet:
+            return
+        if self._mode == "multi":
+            self._multi_sheets[entry.name] = sheet
+            self.multi_blocks_var.set(
+                without_block_specs(self.multi_blocks_var.get(), {entry.name})
+            )
+        else:
+            self._compare_sheets[entry.name] = sheet
+            block = self.left_block_var if entry.name == "左表" else self.right_block_var
+            block.set("")
+        self._preview_focus = entry.name
+        self._update_source_hint()
+        self.refresh_preview()
+
+    def toggle_preview(self) -> None:
+        if self._preview_open:
+            self._hide_preview()
+        elif not self._busy and self._mode in ("compare", "multi"):
+            self._preview_open = True
+            self._preview_focus = ""
+            self.dashboard_frame.grid_remove()
+            self.panes.grid_remove()
+            self.preview_frame.grid(row=2, column=0, rowspan=2, sticky="nsew")
+            self.preview_button.configure(text="返回看板")
+            self.refresh_preview()
+
+    def _hide_preview(self) -> None:
+        if not self._preview_open:
+            return
+        self._preview_open = self._preview_dirty = False
+        self._cancel_preview_timer()
+        self._clear_preview("")
+        self.preview_frame.grid_remove()
+        self.dashboard_frame.grid()
+        self.panes.grid()
+        self.preview_button.configure(text="表格预览")
+        self.status_var.set(MODE_READY_TEXT[self._mode])
+        self._refresh_actions()
+
+    def _clear_preview(self, note: str) -> None:
+        self._preview_entries.clear()
+        self.preview_tree.delete(*self.preview_tree.get_children())
+        self.preview_data.delete(*self.preview_data.get_children())
+        self.preview_data.configure(columns=())
+        self.preview_count_var.set("")
+        self.preview_title_var.set("表格预览")
+        self.preview_sheet_box.set("")
+        self.preview_sheet_box.configure(values=(), state="disabled")
+        self.preview_columns_var.set("")
+        self.preview_note.configure(foreground=MUTED)
+        self.preview_note_var.set(note)
+
+    def _cancel_preview_timer(self) -> None:
+        if self._preview_timer is not None:
+            self.root.after_cancel(self._preview_timer)
+            self._preview_timer = None
+
+    def refresh_preview(self, *, defer: bool = False) -> None:
+        if not self._preview_open:
+            return
+        self._cancel_preview_timer()
+        self._clear_preview(MODE_RUNNING_TEXT["preview"])
+        self.status_var.set(MODE_RUNNING_TEXT["preview"])
+        if self._busy:
+            self._preview_dirty = True
+            return
+        if defer:
+            self._preview_timer = self.root.after(220, self.refresh_preview)
+            return
+        self._preview_dirty = False
+        request = (
+            self._collect_multi_request() if self._mode == "multi" else self._collect_request()
+        )
+        self._start_run("preview", lambda: preview_tables(request))
+
+    def _on_preview(self, entries: list[BlockPreview]) -> None:
+        if not entries:
+            self._clear_preview("请先选择一份报表，无需填写主键即可预览。")
+            self.status_var.set(self.preview_note_var.get())
+            return
+        errors = sum(bool(item.error) for item in entries)
+        self.preview_count_var.set(f"{len(entries) - errors} 个可用 · {errors} 个异常")
+        for index, item in enumerate(entries):
+            iid = f"preview:{index}"
+            self._preview_entries[iid] = item
+            tag = "error" if item.error else "selected" if item.selected else "available"
+            status = "异常" if item.error else "当前" if item.selected else "可用"
+            count = item.row_count if item.row_count is not None else "—"
+            self.preview_tree.insert(
+                "",
+                tk.END,
+                iid=iid,
+                tags=(tag,),
+                values=(item.name, item.sheet or "—", item.area, count, status),
+            )
+        choices = [
+            key for key, item in self._preview_entries.items() if item.name == self._preview_focus
+        ]
+        if not choices:
+            choices = list(self._preview_entries)
+        first = next(
+            (key for key in choices if self._preview_entries[key].error),
+            next((key for key in choices if self._preview_entries[key].selected), choices[0]),
+        )
+        self.preview_tree.selection_set(first)
+        self.preview_tree.focus(first)
+        self.preview_tree.see(first)
+        self._show_preview_block()
+        self.status_var.set(
+            f"预览发现 {errors} 处异常 · 单击异常行查看原因"
+            if errors
+            else "预览已刷新 · 切换工作表将同步用于对账，原文件保持不变"
+        )
+
+    def _show_preview_block(self, _event: object | None = None) -> None:
+        selection = self.preview_tree.selection()
+        if not selection or selection[0] not in self._preview_entries:
+            return
+        self.preview_tree.focus(selection[0])
+        item = self._preview_entries[selection[0]]
+        self._preview_focus = item.name
+        self.preview_title_var.set(f"{item.name} · {item.path.name}")
+        self.preview_sheet_box.configure(
+            values=item.sheets, state="readonly" if item.sheets else "disabled"
+        )
+        self.preview_sheet_box.set(item.sheet or "—")
+        self.preview_columns_var.set("  /  ".join(name or "（空列名）" for name in item.columns))
+        location = " · ".join(part for part in (item.sheet, item.area) if part and part != "—")
+        if item.error:
+            note = f"{location}：{item.error}" if location else item.error
+        else:
+            note = f"{location} · {item.row_count} 行 × {len(item.columns)} 列"
+            if item.row_count and item.row_count > SAMPLE_ROWS:
+                note += f" · 预览前 {SAMPLE_ROWS} 行"
+            if len(item.columns) > SAMPLE_COLUMNS:
+                note += f" · 仅显示前 {SAMPLE_COLUMNS} 列"
+        self.preview_note.configure(foreground=NEGATIVE_COLOR if item.error else ACCENT)
+        self.preview_note_var.set(note)
+        tree = self.preview_data
+        tree.delete(*tree.get_children())
+        keys = [f"field{index}" for index in range(min(len(item.columns), SAMPLE_COLUMNS))]
+        tree.configure(columns=keys)
+        for index, key in enumerate(keys):
+            title = item.columns[index] or "（空列名）"
+            tree.heading(key, text=" ↵ ".join(title.splitlines()), anchor="w")
+            width = self._px(max(90, min(220, 18 + len(title) * 13)))
+            tree.column(key, width=width, minwidth=width, anchor="w")
+        for row in item.sample:
+            tree.insert("", tk.END, values=[" ↵ ".join(value.splitlines()) for value in row])
+        tree.xview_moveto(0)
+
     def _collect_request(self) -> CompareRequest:
         return CompareRequest(
             left=self.left_var.get(),
@@ -1225,6 +1547,8 @@ class ReconDiffApp:
             right_table=self.right_table_var.get(),
             left_block=self.left_block_var.get(),
             right_block=self.right_block_var.get(),
+            left_sheet=self._compare_sheets.get("左表"),
+            right_sheet=self._compare_sheets.get("右表"),
         )
 
     def _collect_multi_request(self) -> MultiRequest:
@@ -1236,6 +1560,7 @@ class ReconDiffApp:
             by_block=self.multi_by_block_var.get(),
             block_key=self.multi_block_key_var.get(),
             block_value=self.multi_block_value_var.get(),
+            sheets=tuple(self._multi_sheets.items()),
             abs_tolerance=self.multi_abs_var.get(),
             rel_tolerance=self.multi_rel_var.get(),
         )
@@ -1263,7 +1588,15 @@ class ReconDiffApp:
 
     def _apply_mode(self) -> None:
         mode = MODE_BY_LABEL.get(self.mode_var.get(), "compare")
+        if mode != self._mode:
+            self._cancel_initial_run()
+            self._hide_preview()
         self._mode = mode
+        self._update_source_hint()
+        if mode in ("compare", "multi"):
+            self.preview_button.grid()
+        else:
+            self.preview_button.grid_remove()
         for name, frame in self._mode_frames.items():
             if name == mode:
                 frame.grid()
@@ -1311,13 +1644,18 @@ class ReconDiffApp:
         request = self._collect_weekly_request()
         self._start_run("weekly", lambda: self.controller.run_weekly(request))
 
-    def _start_run(self, mode: str, work: Callable[[], object]) -> None:
-        if self._busy:
-            return
+    def _cancel_initial_run(self) -> None:
         if self._initial_run_id is not None:
             with contextlib.suppress(tk.TclError):
                 self.root.after_cancel(self._initial_run_id)
             self._initial_run_id = None
+
+    def _start_run(self, mode: str, work: Callable[[], object]) -> None:
+        if self._busy:
+            return
+        if mode != "preview":
+            self._hide_preview()
+        self._cancel_initial_run()
         self._pending_mode = mode
         self._started_at = monotonic()
         self._set_busy(True)
@@ -1335,6 +1673,24 @@ class ReconDiffApp:
             self._poll_id = self.root.after(60, self._poll_work)
             return
         self._poll_id = None
+        self._future = None
+        if self._pending_mode == "preview":
+            self._set_busy(False)
+            if not self._preview_open:
+                self.status_var.set(MODE_READY_TEXT[self._mode])
+                return
+            if self._preview_dirty:
+                self.refresh_preview()
+                return
+            try:
+                previews = future.result()
+            except Exception as exc:
+                self._clear_preview(f"无法预览：{exc}")
+                self.preview_note.configure(foreground=NEGATIVE_COLOR)
+                self.status_var.set("无法预览 · 请检查文件或配置")
+                return
+            self._on_preview(cast(list[BlockPreview], previews))
+            return
         try:
             result = future.result()
         except Exception as exc:
@@ -1368,11 +1724,15 @@ class ReconDiffApp:
         self._refresh_actions()
 
     def _refresh_actions(self) -> None:
-        has_result = self.controller.has_result and not self._busy
+        can_export = not self._busy and not self._preview_open
+        self.preview_button.configure(
+            state=tk.DISABLED if self._busy and not self._preview_open else tk.NORMAL
+        )
+        has_result = self.controller.has_result and can_export
         self.export_button.configure(state=tk.NORMAL if has_result else tk.DISABLED)
         exported = self.controller.last_export is not None
         self.open_report_button.configure(
-            state=tk.NORMAL if exported and not self._busy else tk.DISABLED
+            state=tk.NORMAL if exported and can_export else tk.DISABLED
         )
 
     def _set_card(self, key: str, text: str, color: str) -> None:
@@ -1661,7 +2021,7 @@ class ReconDiffApp:
         self.status_var.set("已复制详情到剪贴板")
 
     def export_reports(self) -> None:
-        if not self.controller.has_result or self._busy:
+        if not self.controller.has_result or self._busy or self._preview_open:
             return
         last = self.controller.last_export
         initial = last.out_dir if last is not None else self._launch_directory / "recon-diff-out"
@@ -1715,6 +2075,8 @@ class ReconDiffApp:
     def _on_destroy(self, event: tk.Event[tk.Misc]) -> None:
         if event.widget is not self.root:
             return
+        self._cancel_initial_run()
+        self._cancel_preview_timer()
         if self._poll_id is not None:
             with contextlib.suppress(tk.TclError):
                 self.root.after_cancel(self._poll_id)

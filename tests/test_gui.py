@@ -4,11 +4,12 @@ import contextlib
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 try:
     import tkinter as tk
@@ -28,6 +29,7 @@ GMV = ROOT / "examples" / "gmv-recon"
 GMV_LEFT = str(GMV / "left.csv")
 GMV_RIGHT = str(GMV / "right.csv")
 GMV_CONFIG = str(GMV / "config.yaml")
+BLOCKS = ROOT / "examples" / "blocks-recon"
 
 
 def _d30_invalid_xlsx(path: Path, *, amount: int) -> Path:
@@ -602,6 +604,190 @@ class TestActions:
             assert app._poll_id is not None
             app._on_destroy(SimpleNamespace(widget=root))
             assert app._poll_id is None
+
+
+def _wait_for_preview(app: gui.ReconDiffApp) -> None:
+    _wait_until(
+        app.root,
+        lambda: app._preview_open and not app._busy and app._preview_timer is None,
+    )
+
+
+class TestTablePreview:
+    def test_prefilled_files_open_without_key_and_click_only_previews(
+        self, dialogs: _Dialogs
+    ) -> None:
+        with _window() as root:
+            app = gui.ReconDiffApp(root, left=BLOCKS / "left.xlsx", right=BLOCKS / "right.xlsx")
+            _wait_for_preview(app)
+            assert not app.controller.has_result and not app.dashboard_frame.grid_info()
+            assert app.preview_count_var.get() == "4 个可用 · 0 个异常"
+            tree = app.preview_tree
+            assert [tree.item(key, "values") for key in tree.get_children()] == [
+                ("左表", "日报", "B4:D7", "3", "当前"),
+                ("左表", "日报", "F4:G7", "3", "可用"),
+                ("右表", "日报", "B4:D6", "2", "当前"),
+                ("右表", "日报", "F4:G6", "2", "可用"),
+            ]
+            assert app.preview_columns_var.get() == "id  /  amount  /  note"
+            tree.selection_set("preview:3")
+            root.update()
+            assert app.preview_columns_var.get() == "sku  /  qty"
+            assert app.preview_data.heading("field1", "text") == "qty"
+            rows = app.preview_data.get_children()
+            assert len(rows) == 2 and app.preview_data.item(rows[1], "values") == ("S2", "25")
+            assert not app.right_block_var.get()
+            app.left_block_var.set("F4")
+            app.right_block_var.set("2")
+            _wait_for_preview(app)
+            assert tree.item("preview:3", "values")[-1] == "当前"
+            app.key_var.set("sku")
+            app.value_var.set("qty")
+            app.run_current()
+            _wait_until(root, lambda: not app._busy)
+            assert not app._preview_open and app.dashboard_frame.grid_info()
+            assert app.view and app.view.diff_count == 2
+            assert not dialogs.errors
+
+    def test_sheet_error_recovery_and_file_replacement(
+        self, dialogs: _Dialogs, tmp_path: Path
+    ) -> None:
+        path = _d30_invalid_xlsx(tmp_path / "first.xlsx", amount=7)
+        book = load_workbook(path)
+        book.create_sheet("无数据")
+        detail = book.create_sheet("门店 明细")
+        detail.append([None, "#id", "note", "amount"])
+        detail.append([None, "K1", "甲\n乙", 2])
+        book.save(path)
+        with _window() as root:
+            app = gui.ReconDiffApp(root, left=path)
+            app.left_block_var.set("F4")
+            app.preview_button.invoke()
+            _wait_for_preview(app)
+            assert app.preview_count_var.get() == "1 个可用 · 1 个异常"
+            assert "日报 · F4:G5" in app.preview_note_var.get()
+            assert "列名重复" in app.preview_note_var.get()
+            assert not app.preview_data.get_children()
+            box = app.preview_sheet_box
+            assert box["values"] == ("日报", "无数据", "门店 明细")
+            box.current(1)
+            box.event_generate("<<ComboboxSelected>>")
+            _wait_for_preview(app)
+            assert "为空" in app.preview_note_var.get() and not app.left_block_var.get()
+            assert str(box["state"]) == "readonly"
+            box.current(2)
+            box.event_generate("<<ComboboxSelected>>")
+            _wait_for_preview(app)
+            assert app._collect_request().left_sheet == "门店 明细"
+            assert "B1:D2" in app.preview_note_var.get()
+            first = app.preview_data.get_children()[0]
+            assert app.preview_data.item(first, "values") == ("K1", "甲 ↵ 乙", "2")
+            app.left_block_var.set("B1")
+            dialogs.open_file = str(path)
+            app._choose_left()
+            assert (
+                app.left_block_var.get() == "B1"
+                and app._collect_request().left_sheet == "门店 明细"
+            )
+            dialogs.open_file = str(BLOCKS / "left.csv")
+            app._choose_left()
+            assert not app.preview_tree.get_children() and not app.preview_data.get_children()
+            assert not app.left_block_var.get() and app._collect_request().left_sheet is None
+            _wait_for_preview(app)
+            assert str(box["state"]) == "disabled" and "B4:D6" in app.preview_note_var.get()
+            app.left_var.set("")
+            _wait_for_preview(app)
+            assert (
+                not app.preview_tree.get_children() and "无需填写主键" in app.preview_note_var.get()
+            )
+            assert not dialogs.errors
+
+    def test_multi_switch_only_resets_one_party(self, dialogs: _Dialogs, tmp_path: Path) -> None:
+        path = tmp_path / "first.xlsx"
+        book = Workbook()
+        book.active.append(["sku", "qty"])
+        book.active.append(["S1", 10])
+        detail = book.create_sheet("日报")
+        detail.append([None, "id", "amount"])
+        detail.append([None, "K1", 100])
+        book.save(path)
+        with _window() as root:
+            app = gui.ReconDiffApp(root)
+            app.set_mode("multi")
+            app.multi_inputs_var.set(f"BI={path};DW={BLOCKS / 'right.xlsx'}")
+            app.multi_blocks_var.set("BI=A1;DW=B4")
+            app.toggle_preview()
+            _wait_for_preview(app)
+            app.preview_sheet_box.set("日报")
+            app._change_preview_sheet()
+            _wait_for_preview(app)
+            assert app.multi_blocks_var.get() == "DW=B4"
+            assert app._collect_multi_request().sheets == (("BI", "日报"),)
+            assert "B1:C2" in app.preview_note_var.get()
+            app.multi_inputs_var.set(f"BI={BLOCKS / 'left.xlsx'};DW={BLOCKS / 'right.xlsx'}")
+            _wait_for_preview(app)
+            assert not app._collect_multi_request().sheets and app.multi_blocks_var.get() == "DW=B4"
+            assert "B4:D7" in app.preview_note_var.get()
+            app.multi_blocks_var.set("")
+            app.multi_by_block_var.set(True)
+            _wait_for_preview(app)
+            assert len(app.preview_tree.get_children()) == 4
+            assert not any(item.selected for item in app._preview_entries.values())
+            for mode in ("baseline", "weekly"):
+                app.set_mode(mode)
+                assert not app._preview_open and not app.preview_button.grid_info()
+            assert not dialogs.errors
+
+    def test_stale_result_discarded_and_dashboard_preserved(
+        self, dialogs: _Dialogs, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        release = Event()
+        original = gui.preview_tables
+        paths = []
+
+        def delayed(request: Any) -> Any:
+            paths.append(request.left)
+            assert release.wait(10)
+            return original(request)
+
+        with _gmv_session() as app:
+            previous = app.view
+            monkeypatch.setattr(gui, "preview_tables", delayed)
+            app.config_var.set("")
+            app.right_var.set("")
+            app.toggle_preview()
+            try:
+                app.left_var.set(str(BLOCKS / "left.xlsx"))
+                app.left_var.set(str(BLOCKS / "right.tsv"))
+            finally:
+                release.set()
+            _wait_for_preview(app)
+            assert paths == [GMV_LEFT, str(BLOCKS / "right.tsv")]
+            assert "right.tsv" in app.preview_title_var.get()
+            assert str(app.export_button["state"]) == "disabled"
+            dialogs.directory = str(tmp_path / "out")
+            app.export_reports()
+            assert not Path(dialogs.directory).exists()
+            app.config_var.set(str(tmp_path / "missing.yaml"))
+            _wait_for_preview(app)
+            assert "配置文件不存在" in app.preview_note_var.get() and not dialogs.errors
+            app.refresh_preview()
+            app.toggle_preview()
+            _wait_until(app.root, lambda: not app._busy)
+            assert app.view is previous and not app._preview_entries
+            assert str(app.export_button["state"]) == "normal"
+
+    def test_pending_callbacks_cancelled_on_mode_change_and_close(self) -> None:
+        with _window() as root:
+            app = gui.ReconDiffApp(root, left=GMV_LEFT, right=GMV_RIGHT)
+            app.set_mode("multi")
+            assert app._initial_run_id is None
+            app.toggle_preview()
+            _wait_for_preview(app)
+            app.multi_inputs_var.set(f"BI={GMV_LEFT}")
+            assert app._preview_timer is not None
+            app._close()
+            assert app._preview_timer is None
 
 
 class TestMultiModeGui:

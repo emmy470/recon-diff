@@ -112,8 +112,28 @@ def _write_fixture(base: Path) -> tuple[Path, Path, Path]:
     return left, right, config
 
 
+def _write_preview_workbook(base: Path) -> Path:
+    from openpyxl import Workbook
+
+    path = base / "preview.xlsx"
+    workbook = Workbook()
+    daily = workbook.active
+    daily.title = "日报"
+    daily["B2"] = "销售日报"
+    daily.append([])
+    daily.append([None, "id", "amount", "note", None, "sku", "qty"])
+    for index in range(1, 4):
+        daily.append([None, f"K{index}", index * 100, "正常", None, f"S{index}", index * 10])
+    invalid = workbook.create_sheet("异常表")
+    invalid["F4"] = invalid["G4"] = "id"
+    invalid["F5"] = "K1"
+    invalid["G5"] = 10
+    workbook.save(path)
+    return path
+
+
 def run_gui_self_test() -> None:
-    """Exercise compare, blocks, multi/baseline/weekly, export, and template through real Tk."""
+    """Exercise preview, compare, multi/baseline/weekly, export, and template through real Tk."""
 
     import tkinter as tk
     from tkinter import filedialog, messagebox
@@ -253,6 +273,23 @@ def run_gui_self_test() -> None:
             app.open_report()
             _expect(bool(opened) and opened[0].endswith("report.html"), "未调用浏览器打开报告")
 
+            app.config_var.set("")
+            app.right_var.set("")
+            app.left_var.set(str(_write_preview_workbook(base)))
+            app.preview_button.invoke()
+            _wait_for(root, lambda: not app._busy, "表格预览", errors=errors)
+            _expect(
+                [(item.area, item.row_count) for item in app._preview_entries.values()]
+                == [("B4:D7", 3), ("F4:G7", 3)],
+                "日报预览未识别两个数据块",
+            )
+            _expect(len(app.preview_data.get_children()) == 3, "日报样本行数错误")
+            app.preview_sheet_box.set("异常表")
+            app.preview_sheet_box.event_generate("<<ComboboxSelected>>")
+            _wait_for(root, lambda: not app._busy, "切换工作表", errors=errors)
+            note = app.preview_note_var.get()
+            _expect("异常表 · F4:G5" in note and "列名重复" in note, "工作表预览异常定位错误")
+
             # 数据块识别：标题行 + 前置空列，表头从 B2 开始。
             block_left = base / "block_left.csv"
             block_right = base / "block_right.csv"
@@ -261,14 +298,25 @@ def run_gui_self_test() -> None:
             app.set_mode("compare")
             app.left_var.set(str(block_left))
             app.right_var.set(str(block_right))
-            app.config_var.set("")
             app.key_var.set("order_id")
             app.value_var.set("amount")
             app.left_block_var.set("auto")
             app.right_block_var.set("auto")
             app.explain_var.set(False)
+            _wait_for(
+                root,
+                lambda: not app._busy and app._preview_timer is None,
+                "更换文件后刷新预览",
+                errors=errors,
+            )
+            _expect(
+                [(item.area, item.row_count) for item in app._preview_entries.values()]
+                == [("B2:C5", 3), ("B2:C4", 2)],
+                "更换文件后未刷新数据块",
+            )
             app.run_compare()
             _wait_for(root, lambda: not app._busy, "数据块对比", errors=errors)
+            _expect(not app._preview_open, "对账后未返回看板")
             _expect(app.dashboard_cards["diff"][1].cget("text") == "2", "数据块对比差异应为 2")
             _expect(
                 app.dashboard_cards["delta"][1].cget("text") == "-250.00",
