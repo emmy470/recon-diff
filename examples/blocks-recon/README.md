@@ -63,3 +63,13 @@ recon-diff multi `
 - 汇总：可比较 2 个位置、未对齐 0 个位置，共 6 个主键：一致 2、部分缺失 2、值冲突 2；退出码 `1`。
 
 若某个数据块只在部分参与方出现，它会被列入「未对齐数据块」并写明缺少方，同时整体退出码为 `1`；若没有任何一个位置被所有参与方同时拥有，命令以退出码 `2` 报错并列出各方识别到的块坐标。
+
+## 4. CSV 与 TSV 跨格式对账
+
+[left.csv](left.csv) 用单格标题，[right.tsv](right.tsv) 用制表符补齐标题行。两份文件的表头均从 `B4` 开始，首尾各有一个空列，K1 的备注包含换行。安装 `recon-diff[duckdb]` 后，在仓库根目录运行以下命令。
+
+```powershell
+recon-diff compare --left examples/blocks-recon/left.csv --right examples/blocks-recon/right.tsv --key id --value amount --stream
+```
+
+将 `--stream` 换成 `--no-stream` 或省略该选项，三次都应匹配 2 行。仅 K2 的金额从 200 变为 250，净差额为 `+50.00`，退出码为 `1`。

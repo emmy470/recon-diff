@@ -18,6 +18,7 @@ from recon_diff.compare import CompareRun, run_compare
 from recon_diff.config import ReconConfig, load_config, resolve_compare_options
 from recon_diff.errors import ConfigError, InputError
 from recon_diff.explain import explain_run
+from recon_diff.io.readers import read_table
 from recon_diff.io.sources import CSVStreamSource, open_stream_source
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -350,6 +351,153 @@ def test_streaming_csv_errors_and_source_metadata(tmp_path: Path) -> None:
     assert meta["columns"] == ["编号", "金额"]
     assert meta["rows"] is None
     assert list(source.iter_row_batches(batch_size=1)) == [[["A001", "10.00"]]]
+
+
+@pytest.mark.parametrize(
+    ("suffix", "sep"), [("csv", ","), ("tsv", "\t"), ("csv", ";"), ("csv", "|")]
+)
+@pytest.mark.parametrize("padded", [False, True])
+def test_delimited_b4_matches_in_all_engines(
+    tmp_path: Path, suffix: str, sep: str, padded: bool
+) -> None:
+    title = sep.join(["", "销售报表", "", "", ""]) if padded else "销售报表"
+    header = sep.join(["", "id", "amount", "note", ""])
+    first = sep.join(["", "001", "10.00", '"一行,;;;;\n第二行"', ""])
+    prefix = f"\n\n{title}\n{header}\n{first}\n\n"
+    left = _write_csv(tmp_path / f"left.{suffix}", prefix + sep.join(["", "002", "20", "", ""]))
+    right = _write_csv(tmp_path / f"right.{suffix}", prefix + sep.join(["", "002", "23", "", ""]))
+    source = open_stream_source(left)
+    batches = list(source.iter_row_batches(batch_size=1))
+    assert [len(batch) for batch in batches] == [1, 1]
+    assert source.meta()["rows"] == 2
+    assert batches[0][0][2].splitlines() == ["一行,;;;;", "第二行"]
+    assert batches[1] == [["002", "20", ""]]
+    config = _base_config()
+    memory = _run_pair(left, right, config, engine="memory", value=["amount"])
+    streamed = _run_pair(left, right, config, engine="stream", value=["amount"])
+    _assert_equivalent(memory, streamed)
+    assert streamed.left_table.meta() == memory.left_table.meta()
+    assert streamed.right_table.meta() == memory.right_table.meta()
+    assert memory.left_table.columns == ["id", "amount", "note"]
+    assert memory.left_table.block_anchor == "B4"
+    assert memory.left_table.block_end_row == 7
+    assert memory.left_table.block_end_col == 4
+    assert memory.result.total_rows_left == memory.result.total_rows_right == 2
+    assert memory.result.total_amount_delta == 3
+    assert [item.key for item in memory.result.changed] == ["002"]
+    args = [
+        "compare",
+        "--left",
+        str(left),
+        "--right",
+        str(right),
+        "--key",
+        "id",
+        "--value",
+        "amount",
+        "--format",
+        "json",
+    ]
+    for flags in ([], ["--stream"], ["--no-stream"]):
+        result = _invoke([*args, *flags])
+        assert result.exit_code == 1
+        assert json.loads(result.stdout)["diff_result"] == memory.result.to_dict()
+
+
+@pytest.mark.parametrize("padding", ["", ","])
+def test_delimited_single_column_keeps_first_record(tmp_path: Path, padding: str) -> None:
+    path = tmp_path / "single.csv"
+    rows = ["id", "001", '"A,B\nC"', "003"]
+    _write_csv(path, "\n".join(f"{padding}{cell}{padding}" for cell in rows))
+    source = open_stream_source(path)
+    assert source.columns == ["id"]
+    batches = list(source.iter_row_batches(batch_size=2))
+    assert [len(batch) for batch in batches] == [2, 1]
+    assert batches[0][0] == ["001"]
+    assert batches[0][1][0].splitlines() == ["A,B", "C"]
+    assert batches[1] == [["003"]]
+    table = read_table(path)
+    assert table.frame.values.tolist() == batches[0] + batches[1]
+    assert table.block_anchor == ("B1" if padding else "A1")
+
+
+def test_delimited_validates_late_edges_in_their_batch(tmp_path: Path) -> None:
+    path = _write_csv(tmp_path / "edges.csv", ",,id,amount,,\n,,A,1,,\n,,B,2,,x\n", "utf-8-sig")
+    source = open_stream_source(path, encoding="utf-8")
+    batches = source.iter_row_batches(batch_size=1)
+    assert next(batches) == [["A", "1"]]
+    with pytest.raises(InputError, match="第 6 列的列名为空（第 3 行含数据）"):
+        next(batches)
+    with pytest.raises(InputError, match="第 6 列的列名为空（第 3 行含数据）"):
+        read_table(path)
+
+
+@pytest.mark.parametrize("flags", [[], ["--stream"], ["--no-stream"]])
+def test_delimited_cli_equal_and_bad_width(tmp_path: Path, flags: list[str]) -> None:
+    prefix = '\n\n标题,,,\n,id,amount,\n,"A\nB",10,\n'
+    path = _write_csv(tmp_path / "same.csv", prefix)
+    args = ["compare", "--left", str(path), "--right", str(path), "--key", "id", *flags]
+    assert _invoke(args).exit_code == 0
+    _write_csv(path, prefix + ",C,20")
+    error = _invoke(args)
+    assert error.exit_code == 2
+    assert "第 7 行有 3 个字段" in error.output
+
+
+@pytest.mark.parametrize("engine", ["memory", "stream", "auto"])
+def test_delimited_errors_preserve_lines_and_populated_edges(tmp_path: Path, engine: str) -> None:
+    prefix = '\n\n标题,,,\n,id,amount,\n,"A\nB",10,\n'
+    right = _write_csv(tmp_path / "right.csv", prefix)
+    for row, message in [
+        (",C,1", "第 7 行有 3 个字段，与表头 4 列不一致"),
+        (",C,1,,", "第 7 行有 5 个字段，与表头 4 列不一致"),
+        (",C,1,x", "列名为空"),
+        ("x,C,1,", "列名为空"),
+    ]:
+        left = _write_csv(tmp_path / "left.csv", prefix + row)
+        with pytest.raises(InputError, match=message):
+            _run_pair(left, right, _base_config(), engine=engine)
+
+
+@pytest.mark.parametrize("engine", ["memory", "stream", "auto"])
+def test_delimited_block_none_is_per_side(tmp_path: Path, engine: str) -> None:
+    left = _write_csv(tmp_path / "left.csv", "id,amount\nA,1\n")
+    right = _write_csv(tmp_path / "right.csv", "标题\n,id,amount\n,A,1\n")
+    run = _run_pair(left, right, _base_config(), engine=engine, left_block="none")
+    assert run.left_table.meta()["block"] is None
+    assert run.right_table.block_anchor == "B2"
+    assert run.result.matched_rows == 1
+    with pytest.raises(InputError, match="第 2 行有 3 个字段，与表头 1 列不一致"):
+        _run_pair(left, right, _base_config(), engine=engine, right_block="none")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+def test_b4_auto_crosses_actual_stream_threshold(tmp_path: Path, offset: int) -> None:
+    left = tmp_path / "left.csv"
+    right = tmp_path / "right.csv"
+    for path, title, extra in [(left, b"Report", 0), (right, b"Report,,,,", offset)]:
+        header = b"\n\n" + title + b"\n,id,amount,note,\n"
+        with path.open("wb") as handle:
+            handle.write(header)
+            for index in range(1024):
+                amount = 13 if path == right and index == 1023 else 10
+                prefix = f",{index:04d},{amount},".encode()
+                size = 16384 + (extra - len(header) if index == 0 else 0)
+                handle.write(prefix + b" " * (size - len(prefix) - 2) + b",\n")
+    assert left.stat().st_size + right.stat().st_size == 32 * 1024 * 1024 + offset
+    config = _base_config()
+    memory = _run_pair(left, right, config, engine="memory", value=["amount"])
+    streamed = _run_pair(left, right, config, engine="stream", value=["amount"])
+    auto = _run_pair(left, right, config, engine="auto", value=["amount"])
+    _assert_equivalent(memory, streamed)
+    assert auto.left_table.frame.empty is (offset >= 0)
+    assert auto.left_table.meta() == streamed.left_table.meta() == memory.left_table.meta()
+    assert auto.left_table.block_anchor == auto.right_table.block_anchor == "B4"
+    assert auto.result.to_dict() == memory.result.to_dict()
+    assert auto.result.matched_rows == 1024
+    assert auto.result.diff_count == 1
+    assert auto.result.total_amount_delta == 3
 
 
 def _write_parquet(path: Path, query: str) -> Path:

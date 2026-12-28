@@ -10,8 +10,6 @@
 from __future__ import annotations
 
 import codecs
-import csv
-import io as stdlib_io
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -36,6 +34,8 @@ from recon_diff.io.blocks import (
 from recon_diff.io.sources import (
     DUCKDB_SUFFIXES,
     PARQUET_SUFFIXES,
+    CSVStreamSource,
+    open_csv_source,
     open_duckdb_source,
 )
 from recon_diff.io.sources import clean_columns as _clean_columns
@@ -47,7 +47,6 @@ SUPPORTED_SUFFIXES: tuple[str, ...] = (
     *PARQUET_SUFFIXES,
     *DUCKDB_SUFFIXES,
 )
-_DELIMITER_CANDIDATES: tuple[str, ...] = (",", "\t", ";", "|")
 
 
 @dataclass
@@ -71,6 +70,28 @@ class LoadedTable:
     block_start_col: int | None = None
     block_end_row: int | None = None
     block_end_col: int | None = None
+
+    @classmethod
+    def from_csv(
+        cls, source: CSVStreamSource, frame: pd.DataFrame, *, total_rows: int | None = None
+    ) -> LoadedTable:
+        table = cls(
+            frame=frame,
+            columns=list(source.columns),
+            path=str(source.path),
+            format=source.format,
+            encoding=source.encoding,
+            delimiter=source.delimiter,
+            bom=source.bom,
+            total_rows=total_rows,
+        )
+        if source.detect_block:
+            table.block_index = table.block_count = 1
+            table.block_start_row = source.header_row
+            table.block_start_col = source.column_offset + 1
+            table.block_end_row = source.end_row
+            table.block_end_col = source.column_offset + len(source.columns)
+        return table
 
     @property
     def row_count(self) -> int:
@@ -145,156 +166,6 @@ def detect_encoding(raw: bytes) -> tuple[str, bool]:
     return "gb18030", False
 
 
-def _sniff_delimiter(text_sample: str, default: str) -> str:
-    lines = [line for line in text_sample.splitlines() if line.strip()][:50]
-    if not lines:
-        return default
-    counts = {
-        cand: max((line.count(cand) for line in lines), default=0) for cand in _DELIMITER_CANDIDATES
-    }
-    best = max(_DELIMITER_CANDIDATES, key=lambda cand: counts[cand])
-    if counts[best] == 0 or default == best or counts[default] == counts[best]:
-        return default
-    return best
-
-
-def _validate_csv_structure(text: str, sep: str, path: Path) -> list[str]:
-    """逐条校验记录字段数并返回清洗后的表头。
-
-    pandas 的 C 解析器在数据行字段多于表头时会静默错位、少于表头时补空值；
-    对账工具不能接受这种静默改数，因此先用 csv 模块严格校验每条记录的字段数。
-    """
-    reader = csv.reader(stdlib_io.StringIO(text), delimiter=sep)
-    header: list[str] | None = None
-    try:
-        for row in reader:
-            if not row or (len(row) == 1 and row[0].strip() == ""):
-                continue
-            if header is None:
-                header = row
-                continue
-            if len(row) != len(header):
-                raise InputError(
-                    f"第 {reader.line_num} 行有 {len(row)} 个字段，与表头 {len(header)} 列不一致",
-                    path=str(path),
-                )
-    except csv.Error as exc:
-        raise InputError(f"CSV 解析失败: {exc}", path=str(path)) from exc
-    if header is None:
-        raise InputError("文件为空（没有表头）", path=str(path))
-    return _clean_columns(header, path)
-
-
-def _decode_csv(path: Path, *, encoding: str | None) -> tuple[str, str, bool]:
-    try:
-        raw = path.read_bytes()
-    except OSError as exc:
-        raise InputError(f"无法读取文件: {exc}", path=str(path)) from exc
-    if not raw.strip():
-        raise InputError("文件为空", path=str(path))
-
-    bom = False
-    if encoding is not None:
-        enc = encoding
-        if enc.lower().replace("_", "-") == "utf-8-sig" or raw.startswith(codecs.BOM_UTF8):
-            bom = True
-    else:
-        try:
-            enc, bom = detect_encoding(raw)
-        except ValueError as exc:
-            raise InputError(str(exc), path=str(path)) from exc
-    try:
-        text = raw.decode(enc)
-    except (UnicodeDecodeError, LookupError) as exc:
-        raise InputError(f"按编码 {enc} 解码失败: {exc}", path=str(path)) from exc
-    return text, enc, bom
-
-
-def _read_csv_legacy(path: Path, *, text: str, sep: str, encoding: str, bom: bool) -> LoadedTable:
-    columns = _validate_csv_structure(text, sep, path)
-    try:
-        frame = pd.read_csv(
-            stdlib_io.StringIO(text),
-            sep=sep,
-            dtype=str,
-            keep_default_na=False,
-            na_filter=False,
-            skip_blank_lines=True,
-        )
-    except pd.errors.EmptyDataError as exc:
-        raise InputError("文件为空（没有表头）", path=str(path)) from exc
-    except pd.errors.ParserError as exc:
-        raise InputError(f"CSV 解析失败: {exc}", path=str(path)) from exc
-    frame = frame.fillna("")
-    frame.columns = columns
-    return LoadedTable(
-        frame=frame.reset_index(drop=True),
-        columns=[str(col) for col in frame.columns],
-        path=str(path),
-        format="tsv" if path.suffix.lower() == ".tsv" else "csv",
-        encoding=encoding,
-        delimiter=sep,
-        bom=bom,
-    )
-
-
-def _nonblank_record(row: list[str]) -> bool:
-    return bool(row) and not (len(row) == 1 and row[0].strip() == "")
-
-
-def _all_after_same_width(records: list[tuple[int, list[str]]], start_index: int) -> bool:
-    header_len = len(records[start_index][1])
-    for index in range(start_index + 1, len(records)):
-        row = records[index][1]
-        if not _nonblank_record(row):
-            continue
-        if len(row) != header_len:
-            return False
-    return True
-
-
-def _choose_csv_header(records: list[tuple[int, list[str]]], path: Path) -> int:
-    nonblank = [index for index, (_, row) in enumerate(records) if _nonblank_record(row)]
-    if not nonblank:
-        raise InputError("文件为空（没有表头）", path=str(path))
-    first = nonblank[0]
-    if _all_after_same_width(records, first):
-        return first
-
-    cursor = first
-    while cursor < len(records):
-        row = records[cursor][1]
-        if not _nonblank_record(row) or sum(1 for cell in row if cell.strip()) <= 1:
-            cursor += 1
-            continue
-        break
-    if cursor > first and cursor < len(records) and len(records[cursor][1]) >= 2:
-        header_len = len(records[cursor][1])
-        for index in range(cursor + 1, len(records)):
-            line_num, row = records[index]
-            if not _nonblank_record(row):
-                continue
-            if len(row) != header_len:
-                raise InputError(
-                    f"第 {line_num} 行有 {len(row)} 个字段，与表头 {header_len} 列不一致",
-                    path=str(path),
-                )
-        return cursor
-
-    header = records[first][1]
-    header_len = len(header)
-    for index in range(first + 1, len(records)):
-        line_num, row = records[index]
-        if not _nonblank_record(row):
-            continue
-        if len(row) != header_len:
-            raise InputError(
-                f"第 {line_num} 行有 {len(row)} 个字段，与表头 {header_len} 列不一致",
-                path=str(path),
-            )
-    return first
-
-
 def _read_csv_table(
     path: Path,
     *,
@@ -302,88 +173,23 @@ def _read_csv_table(
     delimiter: str | None,
     block_selector: BlockSelector,
 ) -> LoadedTable:
-    text, enc, bom = _decode_csv(path, encoding=encoding)
-
-    default_delimiter = "\t" if path.suffix.lower() == ".tsv" else ","
-    sep = delimiter or _sniff_delimiter(text[:65536], default_delimiter)
-    if len(sep) != 1:
-        raise InputError(f"delimiter 必须是单个字符，收到: {sep!r}", path=str(path))
-
-    if block_selector.mode == "none":
-        return _read_csv_legacy(path, text=text, sep=sep, encoding=enc, bom=bom)
-
-    try:
-        reader = csv.reader(stdlib_io.StringIO(text), delimiter=sep)
-        records: list[tuple[int, list[str]]] = []
-        for row in reader:
-            records.append((reader.line_num, row))
-    except csv.Error as exc:
-        raise InputError(f"CSV 解析失败: {exc}", path=str(path)) from exc
-
-    header_index = _choose_csv_header(records, path)
-    header = records[header_index][1]
-    width = len(header)
-    data_records = [
-        (index, line_num, row)
-        for index, (line_num, row) in enumerate(records)
-        if index > header_index and _nonblank_record(row)
-    ]
-    for _index, line_num, row in data_records:
-        if len(row) != width:
-            raise InputError(
-                f"第 {line_num} 行有 {len(row)} 个字段，与表头 {width} 列不一致",
-                path=str(path),
-            )
-
-    all_rows = [header] + [row for _index, _line_num, row in data_records]
-    occupied_cols = [
-        column for column in range(width) if any(row[column].strip() for row in all_rows)
-    ]
-    if occupied_cols:
-        first_col, last_col = occupied_cols[0], occupied_cols[-1]
-    else:
-        first_col, last_col = 0, width - 1
-    anchor = f"{get_column_letter(first_col + 1)}{header_index + 1}"
+    source = open_csv_source(
+        path, encoding=encoding, delimiter=delimiter, detect_block=block_selector.mode != "none"
+    )
+    start_col = source.column_offset + 1
+    anchor = f"{get_column_letter(start_col)}{source.header_row}"
     if block_selector.mode == "index" and block_selector.index != 1:
         raise InputError(
             f"CSV / TSV 仅识别到 1 个数据块（{anchor}），序号 {block_selector.index} 超出范围",
             path=str(path),
         )
-    if block_selector.mode == "cell":
-        assert block_selector.row is not None and block_selector.column is not None
-        if (block_selector.row, block_selector.column) != (
-            header_index + 1,
-            first_col + 1,
-        ):
-            raise InputError(
-                f"未找到坐标 {block_selector.canonical} 的数据块（可用数据块：{anchor}）",
-                path=str(path),
-            )
-    columns = _clean_columns(header[first_col : last_col + 1], path)
-    row_values = [
-        [row[column] for column in range(first_col, last_col + 1)]
-        for _index, _line_num, row in data_records
-    ]
-    if row_values:
-        frame = pd.DataFrame(row_values, columns=columns, dtype=str)
-    else:
-        frame = pd.DataFrame({column: [] for column in columns}, dtype=str)
-    end_row = data_records[-1][0] + 1 if data_records else header_index + 1
-    return LoadedTable(
-        frame=frame.reset_index(drop=True),
-        columns=[str(col) for col in columns],
-        path=str(path),
-        format="tsv" if path.suffix.lower() == ".tsv" else "csv",
-        encoding=enc,
-        delimiter=sep,
-        bom=bom,
-        block_index=1,
-        block_count=1,
-        block_start_row=header_index + 1,
-        block_start_col=first_col + 1,
-        block_end_row=end_row,
-        block_end_col=last_col + 1,
-    )
+    if block_selector.mode == "cell" and block_selector.canonical != anchor:
+        raise InputError(
+            f"未找到坐标 {block_selector.canonical} 的数据块（可用数据块：{anchor}）",
+            path=str(path),
+        )
+    rows = (row for batch in source.iter_row_batches() for row in batch)
+    return LoadedTable.from_csv(source, pd.DataFrame(rows, columns=source.columns, dtype=str))
 
 
 def _resolve_sheet(

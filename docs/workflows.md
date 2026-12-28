@@ -111,6 +111,10 @@ recon-diff weekly --dir exports/weekly --out out/weekly
 
 ### 4.1 自动识别规则
 
+CSV / TSV 使用同一个读取器分批解析单个数据块。内存与流式对账都能识别带单格标题、分隔符补齐标题、左右空列和引号内换行的文件。[跨格式示例](../examples/blocks-recon/README.md)中两侧表头均位于 `B4`。
+
+XLSX 按以下规则识别工作表内的多个数据块。
+
 - 被整行空白或整列空白分隔的连续非空区域视为不同数据块；只占一个单元格的标题 / 说明区域不构成数据块。
 - 每个块顶部未占满表格宽度的标题 / 说明行会被跳过，取块内第一行跨度 ≥ 最宽行 90% 的行作为表头（最多向下检查前 8 个非空行）。
 - 块坐标使用 1 起始的 Excel 绝对坐标：`anchor` 是表头行 + 起始列（如 `B4`），元信息同时记录 `start_row` / `start_column` / `end_row` / `end_column`、`index` 与 `count`。
@@ -131,7 +135,7 @@ recon-diff compare `
 
 - 命令行用 `--left-block` / `--right-block`，配置文件用 `left.block` / `right.block`；命令行优先。取值同样支持 `auto` / `none` / 序号 / A1 坐标。
 - 默认 `auto` 会跳过标题行与前置空列，直接读首个数据块；旧版 A1 起始且第 1 行为表头的文件结果不变。
-- 序号或坐标选择属于内存引擎能力：非 `auto` 的块选择不会触发流式引擎，显式 `--stream` 会以退出码 `2` 报错并提示改用 `--no-stream`；Parquet / DuckDB 输入不接受块序号或坐标。
+- CSV / TSV 显式使用 `--stream` 时，两侧可分别设置 `auto` 或 `none`。按序号或坐标选择数据块需要内存引擎，显式 `--stream` 时退出码为 `2`。Parquet / DuckDB 仅支持 `auto` 和 `none`。
 
 ### 4.3 `multi`：按同位置数据块交叉核对
 

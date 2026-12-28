@@ -115,7 +115,9 @@ recon-diff explain --diff-result out/gmv-recon/diff-result.json --format md
 
 `--format` 只影响标准输出（`text` 为终端摘要、`md` 为 Markdown、`json` 为完整 `diff-result.json` 同构负载），`--out DIR` 始终写出四件套文件。`--null-equal` / `--no-null-equal` 未传时沿用配置或默认值，显式传入则覆盖配置。
 
-v0.2 起 `compare` 还支持 `--stream` / `--no-stream`（覆盖配置 `engine`）与 `--left-table` / `--right-table`（指定 `.duckdb` / `.ddb` 中的表或视图）。`engine: auto` 在 exact 主键、两侧均为可流式格式、两文件合计大小 ≥ 32 MiB 且已安装 `duckdb` 时自动启用流式，否则使用内存引擎；流式仅支持 exact 主键，fuzzy 与 XLSX 请使用内存引擎。
+`compare` 支持 `--stream` / `--no-stream`（覆盖配置 `engine`）与 `--left-table` / `--right-table`（指定 `.duckdb` / `.ddb` 中的表或视图）。在 `engine: auto` 下，使用 exact 主键、两侧格式均可流式读取且 `block` 均为 `auto`、两文件合计 ≥ 32 MiB 并已安装 `duckdb` 时，程序自动启用流式对账。fuzzy 与 XLSX 使用内存引擎。
+
+CSV / TSV 在三种引擎设置下共用表头识别和字段校验。即使导出工具给单格标题补齐分隔符，程序也能定位到 `B4` 等实际表头，保留引号内换行，并校验左右空列。可用[跨格式示例](examples/blocks-recon/README.md)复算结果。
 
 v0.4 新增 `multi`、`baseline` 与 `weekly`：`multi` 用 `--input NAME=PATH` 传入 2 方及以上报表，按统一主键输出两两差异矩阵与「完全一致 / 部分缺失 / 值冲突」问题清单；`baseline` 用 `--previous` / `--current` 比较两份 `diff-result.json`，按稳定差异身份输出新增 / 已解决 / 持续差异与规则贡献变化（退出码 0 = 无新增差异、1 = 有新增差异）；`weekly` 用 `--input LABEL=PATH`（可重复）或 `--dir DIR` 汇总 2 份及以上 `diff-result.json` 快照，按相邻期输出新增 / 已解决 / 持续变化、最新一期新增明细、高频差异主键与归因规则累计（退出码 0 = 期间无新增差异、1 = 期间存在新增差异）。`--out DIR` 分别写出 `multi-report.*` / `multi-result.json`、`baseline-report.*` / `baseline-result.json` 与 `weekly-report.*` / `weekly-result.json`。完整用法、口径与退出码见 [docs/workflows.md](docs/workflows.md)。
 
